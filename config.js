@@ -5,8 +5,8 @@
 //  Never put the secret / service_role key here: this file is public.
 // =====================================================================
 window.IMS_CONFIG = {
-  url: "https://mpspmpurchasphldnnhp.supabase.co",
-  key: "sb_publishable_EijT5dR3hc128AyG1qjepw_90xDdm_q",
+  url: "https://mpxhmjhfchimohzsujmi.supabase.co",
+  key: "sb_publishable_-Lwxmzddxfudpe36VPzYsg_u6yJLH9u",
   company: "Big Ben Group",
   appName: "IM Big Ben Inventory Management System",
 };

@@ -20,7 +20,7 @@ Everything is in **one folder, no subfolders**, so it can be uploaded to GitHub 
 | `page-*.js` | One file per screen: dashboard, items, requests, warehouses, users, audit |
 | `supabase-2.45.4.js`, `xlsx-0.18.5.full.min.js` | Supabase and SheetJS libraries, kept here so the app works even where CDNs are blocked |
 | `logo.png` | Big Ben logo |
-| `001_…sql`, `002_…sql`, `003_…sql` | Database setup scripts, run in number order (already run on the dev project) |
+| `001_…sql` to `004_…sql` | Database setup scripts, run in number order (already run on the IMBigbenSystem project) |
 | `PROJECT_SCOPE.md`, `process-flow.html` | Scope document, process flows |
 | `.nojekyll` | Empty file that tells GitHub Pages to serve the files as they are |
 
@@ -47,6 +47,7 @@ Only needed for a brand-new database. The dev project is already set up.
    1. `001_foundation.sql`
    2. `002_seed.sql` (warehouses, categories, units, Central Warehouse items)
    3. `003_warehouse_codes.sql` (official warehouse codes, two main warehouses)
+   4. `004_grants.sql` (table access for signed-in users; needed on newer Supabase projects)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');
