@@ -5,7 +5,7 @@ Plain HTML, CSS and JavaScript files (no build step) with a Supabase database.
 
 **Status:** Phase 2a. Sign-in with warehouse codes, warehouses, users and roles, item master and item requests (Phase 1), plus
 stock on hand (FIFO), item movement, opening balances, Requisition Slips, Purchase Orders, PO receiving with printable RR,
-projects, numbering and notifications (Phase 2a). WS / MDR / TS, site receiving, withdrawals and local purchase come in Phase 2b.
+projects, numbering and notifications (Phase 2a), and WS / MDR / TS with approval and printing, receiving from central with discrepancies, local purchase and not-yet-received alerts (Phase 2b).
 See `PROJECT_SCOPE.md`.
 
 ## Files
@@ -19,7 +19,7 @@ Everything is in **one folder, no subfolders**, so it can be uploaded to GitHub 
 | `app.css` | Charcoal + Gold theme, light and dark |
 | `app.js` | Sign-in → change password → warehouse code → main screens |
 | `lib.js` | Shared helpers (database client, dialogs, Excel) |
-| `page-*.js` | One file per screen: dashboard, stock, rs, po, receiving, items, requests, warehouses, projects, numbering, opening, users, audit |
+| `page-*.js` | One file per screen: dashboard, stock, rs, rsmon (RS monitoring and Find RS), po, receiving, issue (WS / MDR / TS), sitercv (receive from central), disc (discrepancies), lp (local purchase), items, master, requests, warehouses, settings (company and report details), reports (MUR, Daily MUR, stock status, registers, per business unit), adjustments (adjust stock, physical count sheet, approval, history), dailycount (daily physical count), projects, numbering, opening, users, audit |
 | `lines.js` | Item lines editor (RS, PO and later WS/MDR/TS) and the item movement (stock card) window |
 | `supabase-2.45.4.js`, `xlsx-0.18.5.full.min.js` | Supabase and SheetJS libraries, kept here so the app works even where CDNs are blocked |
 | `logo.png` | Big Ben logo |
@@ -29,7 +29,7 @@ Everything is in **one folder, no subfolders**, so it can be uploaded to GitHub 
 
 ## How stock works
 
-- Stock changes **only** through database functions (opening balance, receiving, and in Phase 2b releases and receipts). Nobody, not even an admin, can type a stock quantity directly.
+- Stock changes **only** through database functions (opening balance, receiving, releases, receipts and local purchases). Nobody, not even an admin, can type a stock quantity directly.
 - Every receipt is a **FIFO cost layer**; issues use the oldest layers first. Every change is a line in the item's **movement** (stock card).
 - Nothing can be dated on or before a warehouse's **opening balance date**.
 - Receiving needs a **DR or SI number** and can't exceed the PO balance. Each delivery notifies the admins (Supervisor, IM Head) to check and verify.
@@ -63,6 +63,16 @@ Only needed for a brand-new database. The dev project is already set up.
    6. `006_rs_rr_fields.sql` (RS form fields: WS/work order, delivery location, date needed, priority, picked up by, encoded by, items issued before encoding; receiving fields: requestor, approver, inspected by, plate #, accepted / partially accepted / rejected per line)
    7. `007_po_fields.sql` (PO form fields: business unit, category, terms, line remarks; receiving a delivery whose PO is not encoded yet records the PO from the delivery)
    8. `008_warehouse_categories.sql` (item categories per warehouse: BBC-CWCons = Construction + Office Supplies, BBC-CWMaint = Maintenance; enforced on RS, PO, stock and rack / min. Change it in Setup → Warehouses)
+   9. `009_warehouse_item_lists.sql` (each warehouse has its own item list; main warehouses BBC-CWCons / BBC-CWMaint list every item of their categories automatically; plants and sites add items from the master list; RS, PO and stock only accept listed items)
+   10. `010_item_list_upload.sql` (each warehouse uploads its own item list; codes new to the company go into the master list marked with the warehouse they came from, and the officers are notified; rows without a code become item requests)
+   11. `011_issuing.sql` (WS / MDR / TS with approval and release, receiving from central with discrepancies, local purchase, and the daily not-yet-received alerts scheduled with pg_cron at 8 AM Manila time)
+   12. `012_rs_to_ws.sql` (every open RS of the warehouse is listed on the WS / MDR / TS form and under Issuing; picking one loads its items and project; quantities already on unreleased slips are reserved)
+   13. `013_cw_parity_1.sql` (Central Warehouse parity 1: company and report details, reorder point / reorder qty, stock status In stock / Need to purchase / Out of stock, movement view for the dashboard, stock card and item tracing)
+   14. `014_reports.sql` (balance of every item at the start of a date, for the MUR and Stock status reports)
+   15. `015_adjustments.sql` (adjustments with admin approval, physical count sheet, daily counts)
+   16. `016_special_po.sql` (Special PO: items received for a project wait outside stock until released on an MDR / TS; PO monitoring and MDR / TS monitoring)
+   17. `017_void_edit.sql` (void a posted RR / WS / MDR / TS / LP with a reason (admin), correct a posted slip with a reason (stock and FIFO costs redone), edit history; RS: close a line with a note, cancel with a reason (admin); receiving warehouse / department list). Run once before it, by itself: `alter type public.doc_status add value if not exists 'voided';`
+   18. `018_archive.sql` (Archive old data: the admin archives records dated before a month, the last 3 months stay live; archived records leave the working lists, are searched under Archive, and nobody can add, edit or void records dated before that month; a backup file downloads)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');

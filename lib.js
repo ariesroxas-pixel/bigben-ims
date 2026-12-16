@@ -9,15 +9,15 @@ export const sb = window.supabase.createClient(CFG.url, CFG.key, {
 export const loginEmail = (u) => String(u || "").trim().toLowerCase() + "@users.bigben-ims.local";
 
 // What the signed-in person is working with right now.
-export const state = { user: null, profile: null, warehouse: null, warehouses: [], categories: [], units: [], projects: [] };
+export const state = { user: null, profile: null, warehouse: null, warehouses: [], categories: [], units: [], projects: [], settings: {} };
 
 export const ROLES = {
-  admin: { label: "Admin", desc: "IM Head, Supervisor, Controller. Full access: users, warehouses, item master, approvals." },
-  staff: { label: "CW Staff", desc: "Central Warehouse specialists and associates. Encodes and moves stock; requests new items." },
-  warehouseman: { label: "Warehouseman", desc: "Assigned warehouseman or aide. Works only in their assigned warehouse(s)." },
-  approver: { label: "Approver", desc: "Project Engineer or Plant General Manager. Approves for their warehouse; read-only otherwise." },
-  auditor: { label: "Auditor", desc: "Sees everything, including the audit log. Submits counts." },
-  viewer: { label: "Viewer", desc: "Read only." },
+  admin: { label: "Admin", desc: "IM Head, Supervisor, Controller. Full access: approves adjustments and slips, voids, manages items, users, warehouses and settings." },
+  staff: { label: "CW Staff", desc: "Central Warehouse specialists and associates. Receives deliveries, issues items, encodes RS / PO, runs reports. Can view adjustments but not make them." },
+  warehouseman: { label: "Warehouseman", desc: "Assigned warehouseman or aide. Receives, issues and runs reports, only in their assigned warehouse(s)." },
+  approver: { label: "Approver", desc: "Project Engineer or Plant General Manager. Approves slips for their warehouse; read-only otherwise." },
+  auditor: { label: "Auditor", desc: "Sees everything, including the audit log, and submits physical counts and adjustments for approval. Can't receive or issue." },
+  viewer: { label: "View only", desc: "Sees the dashboard, stock and reports. Can't change anything." },
 };
 export const WH_TYPES = { central: "Central warehouse", plant: "Plant", project_site: "Project site" };
 
@@ -120,11 +120,12 @@ export function loadXlsx() {
   });
   return xlsxReady;
 }
-export async function exportXlsx(filename, sheetName, rows) {
+export async function exportXlsx(filename, sheetName, rows, more = {}) {
   const XLSX = await loadXlsx();
   const ws = XLSX.utils.json_to_sheet(rows);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  for (const [name, r] of Object.entries(more)) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(r), name.slice(0, 31));
   XLSX.writeFile(wb, filename);
 }
 
@@ -132,13 +133,24 @@ export async function exportXlsx(filename, sheetName, rows) {
 // Item categories the open warehouse handles (null = every category), e.g. BBC-CWCons: Construction + Office Supplies
 export const whCats = () => (state.warehouse?.item_categories?.length ? state.warehouse.item_categories : null);
 export const whCatNames = () => (whCats() || []).map((id) => state.categories.find((c) => c.id === id)?.name).filter(Boolean);
-// Active items this warehouse can use
+// Active items on the open warehouse's item list (each warehouse has its own list)
 export function activeItems(sel, opts) {
+  const w = state.warehouse;
+  const emb = !w || /item_warehouse!inner/.test(sel) ? "" : ",item_warehouse!inner(warehouse_id)";
+  let q = sb.from("items").select(sel + emb, opts).eq("status", "active");
+  if (w) q = q.eq("item_warehouse.warehouse_id", w.id);
+  const c = whCats();
+  if (c) q = q.in("category_id", c);
+  return q;
+}
+// Every active item in the master list that the open warehouse may carry (to add to its list)
+export function catalogItems(sel, opts) {
   let q = sb.from("items").select(sel, opts).eq("status", "active");
   const c = whCats();
   if (c) q = q.in("category_id", c);
   return q;
 }
+export const isMainWh = () => state.warehouse?.type === "central";
 export const searchTerm = (s) => String(s || "").replace(/[,()%*\\]/g, " ").trim();
 
 // ---------------------------------------------------------------- Phase 2 helpers
@@ -162,7 +174,7 @@ const STATUS = {
   pending: ["Pending", "pill-warn"], partial: ["Partially served", "pill-gold"], served: ["Served", "pill-ok"],
   cancelled: ["Cancelled", "pill-bad"], draft: ["Draft", ""], for_approval: ["For approval", "pill-warn"],
   approved: ["Approved", "pill-gold"], posted: ["Posted", "pill-ok"], in_transit: ["In transit", "pill-warn"],
-  partially_received: ["Partially received", "pill-gold"], received: ["Received", "pill-ok"], rejected: ["Rejected", "pill-bad"],
+  partially_received: ["Partially received", "pill-gold"], received: ["Received", "pill-ok"], rejected: ["Rejected", "pill-bad"], voided: ["Voided", "pill-bad"],
 };
 export const statusPill = (s) => `<span class="pill ${STATUS[s]?.[1] || ""}">${esc(STATUS[s]?.[0] || s)}</span>`;
 
@@ -172,7 +184,7 @@ export const projectOptions = (sel, { blank = "— none —" } = {}) =>
   state.projects.filter((p) => p.is_active || p.id === sel).map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${esc(p.name)} (${esc(p.code)})</option>`).join("");
 
 // Open a printable form in a new window (Receiving Report now; WS, MDR, TS later).
-export function printForm(title, bodyHtml) {
+export function printForm(title, bodyHtml, { landscape = false, bare = false } = {}) {
   const w = window.open("", "_blank");
   if (!w) return toast("Allow pop-ups for this site to print.", "bad");
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
@@ -186,10 +198,41 @@ export function printForm(title, bodyHtml) {
       th{background:#eee}.n{text-align:right}
       .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:40px}
       .sign div{border-top:1px solid #000;padding-top:4px;text-align:center}
-      @media print{body{margin:10mm}}
+      .pb{page-break-after:always}.small td,.small th{font-size:11px;padding:3px 4px}
+      .frm{display:grid;grid-template-columns:auto 1fr auto;align-items:center;border:1px solid #000;margin-bottom:6px}
+      .frm img{height:44px;padding:4px 10px}.frm h1{text-align:center;font-size:16px;margin:0;border-left:1px solid #000;border-right:1px solid #000;padding:8px}
+      .frm .code{font-size:11px;padding:4px 10px;text-align:right}
+      .pc{display:flex;justify-content:space-between;margin:4px 0 8px;font-weight:bold}
+      @media print{body{margin:10mm}}${landscape ? "@page{size:landscape}" : ""}
     </style></head><body>
-    <div class="hd"><img src="${new URL("logo.png", location.href)}" alt=""><div><h1>${esc(title)}</h1><small>${esc(window.IMS_CONFIG?.company || "Big Ben Group")} · Inventory Management System</small></div></div>
+    ${bare ? "" : `<div class="hd"><img src="${new URL("logo.png", location.href)}" alt=""><div><h1>${esc(title)}</h1><small>${esc(state.settings.company || "Big Ben Group")} · Inventory Management System</small></div></div>`}
     ${bodyHtml}
     <script>window.onload=()=>{window.print()}<\/script></body></html>`);
   w.document.close();
+}
+
+// ---------- stock status (Central Warehouse rule, D51) ----------
+// ROP = reorder point if set, else minimum stock. Out of stock: qty <= 0. Need to purchase: ROP > 0 and qty <= ROP.
+export const STOCK_STATUS = { ok: ["In stock", "pill-ok"], buy: ["Need to purchase", "pill-warn"], out: ["Out of stock", "pill-bad"] };
+export const stockPill = (s) => `<span class="pill ${STOCK_STATUS[s]?.[1] || ""}">${esc(STOCK_STATUS[s]?.[0] || s)}</span>`;
+export const catName = (id) => state.categories.find((c) => c.id === id)?.name || "";
+
+// Signature block for printed reports, from Setup → Company & reports.
+export function signBlock(prepared) {
+  const s = state.settings;
+  const one = (label, name, title) => `<div><small>${esc(label)}</small><br><br><b>${esc((name || "").toUpperCase())}</b><br><small>${esc(title || "")}</small></div>`;
+  return `<div class="sign">${one("Prepared by", prepared?.name || s.preparedBy, prepared?.title || s.preparedTitle)}${one("Checked by", s.checkedBy, s.checkedTitle)}${one("Noted by", s.notedBy, s.notedTitle)}</div>`;
+}
+export const monthRange = (ym) => { const [y, m] = ym.split("-").map(Number); const last = new Date(y, m, 0).getDate(); return [`${ym}-01`, `${ym}-${String(last).padStart(2, "0")}`]; };
+
+// Excel with several sheets, each an array of rows (header rows, table, footer), as the CW exports.
+export async function exportSheets(filename, sheets) {
+  const XLSX = await loadXlsx();
+  const wb = XLSX.utils.book_new();
+  for (const { name, rows, cols } of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    if (cols) ws["!cols"] = cols.map((w) => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, String(name).replace(/[:\\/?*[\]]/g, "-").slice(0, 31));
+  }
+  XLSX.writeFile(wb, filename);
 }

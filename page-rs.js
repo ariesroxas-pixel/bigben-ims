@@ -1,8 +1,9 @@
 // Requisition Slips: encode the signed RS (same fields as the current Central Warehouse app),
 // then monitor it (pending / partially served / served).
-import { sb, state, esc, $, $$, qty, toast, errText, confirmBox, canEdit, today, fmtDate, statusPill,
+import { sb, state, esc, $, $$, qty, toast, errText, confirmBox, canEdit, isAdmin, dialog, today, fmtDate, statusPill, when,
   projectName, exportXlsx, searchTerm } from "./lib.js";
 import { linesEditor, stockCard } from "./lines.js";
+import { monitor, findRs, rsTabs, trace } from "./page-rsmon.js";
 
 let view = { q: "", status: "open" };
 const PRIORITY = ["Low", "Medium", "High", "Urgent"];
@@ -10,6 +11,9 @@ const prioPill = (p) => `<span class="pill ${p === "Urgent" ? "pill-bad" : p ===
 
 export async function render(el, [id, sub] = []) {
   if (id === "new") return form(el, null);
+  if (id === "monitor") return monitor(el);
+  if (id === "find") return findRs(el, sub);
+  if (id === "trace") return trace(el, sub);
   if (id && sub === "edit") return form(el, id);
   if (id) return detail(el, id);
   const w = state.warehouse;
@@ -17,6 +21,7 @@ export async function render(el, [id, sub] = []) {
     <div class="page-head"><div><h1>Requisition Slips (RS)</h1>
       <p>RS served by <b>${esc(w.code)}</b>. Encode every RS the warehouse receives; its status updates as items are released.</p></div>
       <div class="actions" style="margin:0">${canEdit() ? `<a class="btn btn-primary" href="#/rs/new">Encode RS</a>` : ""}</div></div>
+    ${rsTabs("list")}
     <section class="panel">
       <div class="toolbar">
         <label class="grow">Find<input id="q" type="search" placeholder="RS#, WS ref, delivery location or requested by" value="${esc(view.q)}"></label>
@@ -42,7 +47,7 @@ export async function render(el, [id, sub] = []) {
 }
 
 async function query() {
-  let q = sb.from("rs_summary").select("*").eq("warehouse_id", state.warehouse.id).order("rs_date", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+  let q = sb.from("rs_summary").select("*").eq("warehouse_id", state.warehouse.id).is("archived_at", null).order("rs_date", { ascending: false }).order("created_at", { ascending: false }).limit(500);
   if (view.status === "open") q = q.in("status", ["pending", "partial"]);
   else if (view.status) q = q.eq("status", view.status);
   const s = searchTerm(view.q);
@@ -70,7 +75,7 @@ async function load() {
 async function detail(el, id) {
   const [{ data: r, error }, { data: lines }] = await Promise.all([
     sb.from("rs_summary").select("*").eq("id", id).maybeSingle(),
-    sb.from("rs_lines").select("id,qty,qty_served,prior_qty,prior_ws_no,prior_date,remarks,item_id,items(id,code,description,uom)").eq("rs_id", id).order("sort"),
+    sb.from("rs_lines").select("id,qty,qty_served,prior_qty,prior_ws_no,prior_date,remarks,item_id,closed,close_note,closed_at,items(id,code,description,uom)").eq("rs_id", id).order("sort"),
   ]);
   if (error || !r) { el.innerHTML = `<p class="note note-bad">${esc(error ? errText(error) : "RS not found.")}</p>`; return; }
   const w = state.warehouse;
@@ -80,15 +85,18 @@ async function detail(el, id) {
   const ordered = {};
   (pos || []).forEach((p) => ((ordered[p.rs_line_id] ||= []).push(p)));
   const released = lines.some((l) => Number(l.qty_served) > Number(l.prior_qty));
-  const editable = canEdit() && r.warehouse_id === w.id && r.status !== "cancelled" && !released && !(pos || []).length;
+  const editable = !r.archived_at && canEdit() && r.warehouse_id === w.id && r.status !== "cancelled" && !released && !(pos || []).length;
   const f = (label, v) => `<div><small>${label}</small><b>${v || "—"}</b></div>`;
 
   el.innerHTML = `
     <div class="page-head"><div><p><a href="#/rs">← All RS</a></p><h1>RS ${esc(r.rs_no)} ${statusPill(r.status)}</h1></div>
       <div class="actions" style="margin:0">
-        ${editable ? `<button class="btn" id="cancel">Cancel RS</button><a class="btn" href="#/rs/${r.id}/edit">Edit</a>` : ""}
-        ${canEdit() && r.status !== "cancelled" && r.status !== "served" ? `<a class="btn btn-primary" href="#/po/new/${r.id}">Make PO from this RS</a>` : ""}
+        ${r.archived_at ? `<span class="pill">Archived</span>` : ""}
+        ${isAdmin() && !r.archived_at && r.status !== "cancelled" && !released ? `<button class="btn btn-danger" id="cancel">Cancel RS</button>` : ""}
+        ${editable ? `<a class="btn" href="#/rs/${r.id}/edit">Edit</a>` : ""}
+        ${canEdit() && r.status !== "cancelled" && r.status !== "served" ? `<a class="btn" href="#/po/new/${r.id}">Make PO from this RS</a> <a class="btn btn-primary" href="#/issue/new/WS/${r.id}">Make WS from this RS</a>` : ""}
       </div></div>
+    ${r.is_cancelled ? `<p class="note note-bad"><b>Cancelled</b>${r.cancelled_at ? " " + esc(when(r.cancelled_at)) : ""}${r.cancel_reason ? ". Reason: " + esc(r.cancel_reason) : ""}</p>` : ""}
     <section class="panel">
       <div class="detail">
         ${f("RS date", fmtDate(r.rs_date))}${f("WS / Work Order #", esc(r.ws_ref))}${f("Delivery location", esc(r.delivery_location))}
@@ -99,24 +107,45 @@ async function detail(el, id) {
         <thead><tr><th>Code</th><th>Description</th><th>U/M</th><th class="n">Requested</th><th class="n">Served</th><th class="n">Balance</th>
           <th class="n">On hand (${esc(w.code)})</th><th>Issued before encoding</th><th>PO</th><th></th></tr></thead>
         <tbody>${lines.map((l) => {
-          const bal = Math.max(0, l.qty - l.qty_served);
+          const bal = l.closed ? 0 : Math.max(0, l.qty - l.qty_served);
           const oh = onhand.get(l.item_id) || 0;
           return `<tr><td class="code">${esc(l.items.code)}</td><td>${esc(l.items.description)}${l.remarks ? `<br><small class="muted">${esc(l.remarks)}</small>` : ""}</td>
-            <td>${esc(l.items.uom)}</td><td class="n">${qty(l.qty)}</td><td class="n">${qty(l.qty_served)}</td><td class="n"><b>${qty(bal)}</b></td>
+            <td>${esc(l.items.uom)}</td><td class="n">${qty(l.qty)}</td><td class="n">${qty(l.qty_served)}</td><td class="n"><b>${qty(bal)}</b>${l.closed ? `<br><span class="pill" title="${esc(l.close_note || "")}">Closed</span>${l.close_note ? `<br><small class="muted">${esc(l.close_note)}</small>` : ""}` : ""}</td>
             <td class="n">${bal > 0 && oh < bal ? `<span class="bad-text">${qty(oh)}</span>` : qty(oh)}</td>
             <td>${Number(l.prior_qty) > 0 ? `${qty(l.prior_qty)}${l.prior_ws_no ? ` · WS ${esc(l.prior_ws_no)}` : ""} · ${fmtDate(l.prior_date)}` : ""}</td>
             <td>${(ordered[l.id] || []).map((p) => `<a href="#/po/${p.purchase_orders.id}">${esc(p.purchase_orders.po_no)}</a>`).join(", ")}</td>
-            <td class="row-actions"><button class="btn btn-sm" data-mv="${l.item_id}">Movement</button></td></tr>`;
+            <td class="row-actions"><button class="btn btn-sm" data-mv="${l.item_id}">Movement</button>
+              ${isAdmin() && !r.archived_at && !r.is_cancelled && !l.closed && Number(l.qty_served) < Number(l.qty) ? `<button class="btn btn-sm" data-close-line="${l.id}" title="Close the balance: it won't be served">Close line</button>` : ""}
+              ${isAdmin() && !r.is_cancelled && l.closed ? `<button class="btn btn-sm" data-reopen="${l.id}">Reopen</button>` : ""}</td></tr>`;
         }).join("")}</tbody></table></div>
       <p class="muted" style="font-size:13px">Red on-hand quantity: not enough stock to serve the balance. "Movement" shows the item's in and out history for purchasing.</p>
     </section>`;
   $$("[data-mv]", el).forEach((b) => (b.onclick = () => stockCard(lines.find((l) => l.item_id === b.dataset.mv).items, w)));
-  $("#cancel")?.addEventListener("click", async () => {
-    if (!(await confirmBox("Cancel this RS?", `RS ${r.rs_no} will be marked cancelled. This can't be undone.`, "Cancel RS"))) return;
-    const { error: e2 } = await sb.rpc("cancel_rs", { p_id: r.id });
+  // Admin: cancel the RS / close a line's balance, each with a reason (as in the CW app)
+  const ask = (title, text, label, okLabel, fn) => {
+    const dd = dialog(`<h2>${esc(title)}</h2><p>${esc(text)}</p><form id="af"><label>${esc(label)}<textarea name="why" rows="2" required></textarea></label>
+      <p class="note note-bad hidden" id="aerr"></p>
+      <div class="actions"><button type="button" class="btn" data-close>Back</button><button class="btn btn-danger">${esc(okLabel)}</button></div></form>`);
+    $("#af", dd).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const why = e.target.why.value.trim();
+      const { error: e2 } = await fn(why);
+      if (e2) { const x = $("#aerr", dd); x.textContent = errText(e2); return x.classList.remove("hidden"); }
+      dd.close(); render(el, [id]);
+    });
+  };
+  $("#cancel")?.addEventListener("click", () => ask(`Cancel RS ${r.rs_no}?`, "The RS is marked cancelled and leaves the pending lists. This can't be undone.", "Reason for cancelling *", "Cancel RS",
+    async (why) => { const res = await sb.rpc("cancel_rs", { p_id: r.id, p_reason: why }); if (!res.error) toast("RS cancelled."); return res; }));
+  $$("[data-close-line]", el).forEach((b) => (b.onclick = () => {
+    const l = lines.find((x) => x.id === b.dataset.closeLine);
+    ask(`Close ${l.items.code} on RS ${r.rs_no}?`, `The balance of ${qty(l.qty - l.qty_served)} ${l.items.uom} won't be served; the line counts as done.`, "Note (why it is closed)", "Close line",
+      async (why) => { const res = await sb.rpc("close_rs_line", { p_line: l.id, p_note: why }); if (!res.error) toast("Line closed."); return res; });
+  }));
+  $$("[data-reopen]", el).forEach((b) => (b.onclick = async () => {
+    const { error: e2 } = await sb.rpc("reopen_rs_line", { p_line: b.dataset.reopen });
     if (e2) return toast(errText(e2), "bad");
-    toast("RS cancelled."); render(el, [id]);
-  });
+    toast("Line reopened."); render(el, [id]);
+  }));
 }
 
 // Delivery location: type freely, or pick a project / business unit (then the RS is charged to it).

@@ -1,5 +1,5 @@
 // Opening balances (admins): load each warehouse's current stock from Excel, as of the cut-off date.
-import { sb, state, esc, $, qty, money, toast, errText, loadXlsx, fetchAll, confirmBox, fmtDate, activeItems, whCats, whCatNames } from "./lib.js";
+import { sb, state, esc, $, qty, money, toast, errText, loadXlsx, fetchAll, confirmBox, fmtDate, activeItems, catalogItems, whCats, whCatNames } from "./lib.js";
 
 export async function render(el) {
   const w = state.warehouse;
@@ -29,7 +29,8 @@ export async function render(el) {
 
 async function template() {
   const XLSX = await loadXlsx();
-  const items = await fetchAll(() => activeItems("code,description,uom,unit_cost").order("code"));
+  let items = await fetchAll(() => activeItems("code,description,uom,unit_cost").order("code"));
+  if (!items.length) items = await fetchAll(() => catalogItems("code,description,uom,unit_cost").order("code"));   // no item list yet: whole master list
   const ws = XLSX.utils.json_to_sheet(items.map((i) => ({ Code: i.code, Description: i.description, "U/M": i.uom, Qty: "", "Unit cost": i.unit_cost || "" })));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Opening balance");
@@ -46,7 +47,11 @@ async function preview(file) {
     const k = Object.keys(r).find((x) => names.includes(x.trim().toLowerCase()));
     return k ? r[k] : "";
   };
-  const items = await fetchAll(() => sb.from("items").select("id,code,description,uom,category_id").eq("status", "active"));
+  const [items, onList] = await Promise.all([
+    fetchAll(() => sb.from("items").select("id,code,description,uom,category_id").eq("status", "active")),
+    fetchAll(() => sb.from("item_warehouse").select("item_id").eq("warehouse_id", state.warehouse.id)),
+  ]);
+  const listed = new Set(onList.map((x) => x.item_id));
   const cats = whCats();
   const byCode = new Map(items.map((i) => [i.code.toUpperCase(), i]));
   const good = [], bad = [];
@@ -63,12 +68,14 @@ async function preview(file) {
     if (c < 0) return bad.push({ row: i + 2, code, why: "Negative cost" });
     if (seen.has(it.id)) return bad.push({ row: i + 2, code, why: `Listed twice (also row ${seen.get(it.id)})` });
     seen.set(it.id, i + 2);
-    good.push({ item: it, qty: q, unit_cost: c });
+    good.push({ item: it, qty: q, unit_cost: c, add: !listed.has(it.id) });
   });
   const total = good.reduce((a, g) => a + g.qty * g.unit_cost, 0);
+  const adds = good.filter((g) => g.add);
   box.innerHTML = `
     <p class="note ${bad.length ? "note-warn" : "note-ok"}"><b>${good.length}</b> items ready, total ₱${money(total)}.
-      ${bad.length ? `<b>${bad.length}</b> rows have problems and will be skipped. Fix them in the file and load it again, or continue without them.` : ""}</p>
+      ${bad.length ? `<b>${bad.length}</b> rows have problems and will be skipped. Fix them in the file and load it again, or continue without them.` : ""}
+      ${adds.length ? `<b>${adds.length}</b> of them are not yet on the item list of ${esc(state.warehouse.code)} and will be added to it.` : ""}</p>
     ${bad.length ? `<div class="table-wrap" style="max-height:220px"><table><thead><tr><th>Row</th><th>Code</th><th>Problem</th></tr></thead>
       <tbody>${bad.map((b) => `<tr><td>${b.row}</td><td>${esc(b.code)}</td><td>${esc(b.why)}</td></tr>`).join("")}</tbody></table></div>` : ""}
     <div class="table-wrap" style="max-height:340px;margin-top:10px"><table><thead><tr><th>Code</th><th>Description</th><th class="n">Qty</th><th class="n">Unit cost</th><th class="n">Amount</th></tr></thead>
@@ -81,6 +88,11 @@ async function preview(file) {
     if (!dt) return toast("Enter the cut-off date.", "bad");
     if (!(await confirmBox("Post opening balance?", `${good.length} items, ₱${money(total)}, as of ${dt}, into ${state.warehouse.code}.`, "Post"))) return;
     const btn = $("#post"); btn.disabled = true; btn.textContent = "Posting…";
+    for (let i = 0; i < adds.length; i += 500) {   // put new items on this warehouse's list first
+      const r = await sb.from("item_warehouse").upsert(adds.slice(i, i + 500).map((g) => ({ item_id: g.item.id, warehouse_id: state.warehouse.id })),
+        { onConflict: "item_id,warehouse_id", ignoreDuplicates: true });
+      if (r.error) { btn.disabled = false; btn.textContent = "Post opening balance"; return toast(errText(r.error), "bad"); }
+    }
     const { error } = await sb.rpc("post_opening", { p: { warehouse_id: state.warehouse.id, doc_date: dt,
       lines: good.map((g) => ({ item_id: g.item.id, qty: g.qty, unit_cost: g.unit_cost })) } });
     if (error) { btn.disabled = false; btn.textContent = "Post opening balance"; return toast(errText(error), "bad"); }

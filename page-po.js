@@ -43,7 +43,7 @@ export async function render(el, [id, sub] = []) {
 }
 
 async function query() {
-  let q = sb.from("po_summary").select("*").eq("warehouse_id", state.warehouse.id).order("po_date", { ascending: false }).order("created_at", { ascending: false }).limit(500);
+  let q = sb.from("po_summary").select("*").eq("warehouse_id", state.warehouse.id).is("archived_at", null).order("po_date", { ascending: false }).order("created_at", { ascending: false }).limit(500);
   if (view.status === "open") q = q.in("status", ["pending", "partial"]);
   else if (view.status) q = q.eq("status", view.status);
   if (view.kind) q = q.eq("kind", view.kind);
@@ -221,6 +221,8 @@ async function form(el, id, rsNo = "") {
     try { ls = await ed.get(); } catch (x) { return fail(x.message); }
     if (f.rs_no.value.trim() && !rsId) return fail("Fix the RS number first, or clear it.");
     if (f.kind.value === "special" && !f.project_id.value) return fail("A Special PO needs the project it is for.");
+    if (f.kind.value === "special" && !f.business_unit.value) return fail("A Special PO needs the business unit.");
+    if (f.kind.value === "special" && !f.category.value) return fail("A Special PO needs the category it is intended for.");
     const btn = f.querySelector(".btn-primary"); btn.disabled = true;
     const { data, error } = await sb.rpc("save_po", { p: {
       id: p?.id || null, warehouse_id: state.warehouse.id, po_no: f.po_no.value, kind: f.kind.value, supplier: f.supplier.value,
