@@ -4,22 +4,25 @@ One inventory system for the Central Warehouse and every plant and project wareh
 Plain HTML, CSS and JavaScript files (no build step) with a Supabase database.
 
 **Status:** Phase 1 (early version). It covers sign-in with warehouse codes, warehouses, users and roles, the item master, and item requests.
-Stock, receiving, withdrawals, MDR/TS, transfers, counts and reports come in Phase 2 and 3. See `docs/PROJECT_SCOPE.md`.
+Stock, receiving, withdrawals, MDR/TS, transfers, counts and reports come in Phase 2 and 3. See `PROJECT_SCOPE.md`.
 
-## Folder layout
+## Files
 
-| Path | What it is |
+Everything is in **one folder, no subfolders**, so it can be uploaded to GitHub with **Add file → Upload files**.
+
+| File | What it is |
 |---|---|
 | `index.html` | The page users open |
 | `config.js` | Supabase project URL and **publishable** key (safe to be public) |
-| `css/app.css` | Charcoal + Gold theme, light and dark |
-| `js/app.js` | Sign-in → change password → warehouse code → main screens |
-| `js/lib.js` | Shared helpers (database client, dialogs, Excel) |
-| `js/pages/*.js` | One file per screen: dashboard, items, requests, warehouses, users, audit |
-| `vendor/` | Supabase and SheetJS libraries, kept here so the app works even where CDNs are blocked |
-| `assets/logo.png` | Big Ben logo |
-| `supabase/migrations/` | Database setup scripts, run in number order |
-| `docs/` | Scope document, process flows |
+| `app.css` | Charcoal + Gold theme, light and dark |
+| `app.js` | Sign-in → change password → warehouse code → main screens |
+| `lib.js` | Shared helpers (database client, dialogs, Excel) |
+| `page-*.js` | One file per screen: dashboard, items, requests, warehouses, users, audit |
+| `supabase-2.45.4.js`, `xlsx-0.18.5.full.min.js` | Supabase and SheetJS libraries, kept here so the app works even where CDNs are blocked |
+| `logo.png` | Big Ben logo |
+| `001_…sql`, `002_…sql`, `003_…sql` | Database setup scripts, run in number order (already run on the dev project) |
+| `PROJECT_SCOPE.md`, `process-flow.html` | Scope document, process flows |
+| `.nojekyll` | Empty file that tells GitHub Pages to serve the files as they are |
 
 ## How security works
 
@@ -41,9 +44,9 @@ Never put the Supabase **secret / service_role** key in any file here.
 Only needed for a brand-new database. The dev project is already set up.
 
 1. In Supabase, open **SQL Editor** and run, in order:
-   1. `supabase/migrations/001_foundation.sql`
-   2. `supabase/migrations/002_seed.sql` (warehouses, categories, units, Central Warehouse items)
-   3. `supabase/migrations/003_warehouse_codes.sql` (official warehouse codes, two main warehouses)
+   1. `001_foundation.sql`
+   2. `002_seed.sql` (warehouses, categories, units, Central Warehouse items)
+   3. `003_warehouse_codes.sql` (official warehouse codes, two main warehouses)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');

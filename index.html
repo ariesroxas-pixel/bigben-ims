@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>IM Big Ben | Inventory Management System</title>
-  <link rel="icon" type="image/png" href="assets/logo.png">
+  <link rel="icon" type="image/png" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="app.css">
   <script>
     // Theme is remembered on each device (same key as the old system).
     try { document.documentElement.dataset.theme = localStorage.getItem("bb-theme") === "dark" ? "dark" : "light"; } catch (e) {}
@@ -19,7 +19,7 @@
   <div id="app"><p class="boot">Loading…</p></div>
   <div id="toasts" aria-live="polite"></div>
   <script src="config.js"></script>
-  <script src="vendor/supabase-2.45.4.js"></script>
-  <script type="module" src="js/app.js"></script>
+  <script src="supabase-2.45.4.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

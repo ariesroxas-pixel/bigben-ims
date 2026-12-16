@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IMS process flows</title>
+<meta name="claude:search" content="Process flow diagrams for a warehouse inventory management system, drawn as swimlanes by role. Covers requisition slips, withdrawals, stock and special purchase orders, the purchase queue, transfers, tools borrowing and accountability, returns, stock counts and month-end reports. Each flow has review questions and a notes box whose contents can be copied back as feedback.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#161616);--ink:light-dark(#1f1f1f,#ece8df);--muted:light-dark(#4d4b47,#bdb7ab);
+--red:#d4a72c;--redink:light-dark(#8a6510,#e0b53a);--lane:light-dark(#f5f4f1,#1c1c1c);--line:light-dark(#dcd9d2,#363431);
+--card:light-dark(#ffffff,#1f1f1f);--sys:light-dark(#0d7680,#5cc0c9);--sysbg:light-dark(#e6f4f5,#0f2a2d);--doc:light-dark(#efece8,#2a2826)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header.top{padding-block:14px;border-bottom:1px solid var(--line)}
+header.top .in{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header.top img{height:40px;width:auto}
+header.top span{color:var(--muted);font-size:14px}
+header.top b{font-weight:600;color:var(--ink)}
+.hero{background:#2a2a2a;color:#fff;border-bottom:4px solid #d4a72c}
+.hero h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;font-weight:800;margin:0 0 12px;max-width:20ch}
+.hero p{max-width:66ch;margin:0 0 26px;font-size:17px;color:#e2ded5}
+.life{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px}
+.life a{background:#fff;color:#1d1a1a;text-decoration:none;border-radius:8px;padding:12px 14px;position:relative}
+.life a:hover,.life a:focus-visible{outline:3px solid #d4a72c;outline-offset:2px}
+.life strong{display:block;font-size:17px;color:#1f1f1f}
+.life small{display:block;font-size:13px;color:#5d5756;line-height:1.35}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:8px}
+.scroll{overflow-x:auto}
+.nav .in{display:flex;gap:6px;white-space:nowrap}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 12px;border-radius:6px}
+.nav a:hover,.nav a:focus-visible{background:var(--lane)}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;font-size:14px;color:var(--muted)}
+.legend svg{vertical-align:middle;margin-right:6px}
+section.flow{border-top:1px solid var(--line)}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.1;margin:0 0 6px;font-weight:800}
+.sub{margin:0 0 18px;max-width:72ch;color:var(--muted)}
+figure{margin:0}
+.diag{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.diag svg{display:block;color:var(--ink)}
+figcaption{font-size:14px;color:var(--muted);margin-top:8px}
+.rev{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;margin-top:22px}
+@media(max-width:820px){.rev{grid-template-columns:minmax(0,1fr)}}
+.rev h3{font-size:17px;margin:0 0 8px}
+.rev ul{margin:0;padding-left:20px}
+.rev li{margin-bottom:6px}
+textarea{width:100%;min-height:118px;font:16px/1.45 Archivo,system-ui,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:3px solid var(--sys);outline-offset:2px}
+.need{display:grid;gap:10px}
+.need label{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.need input{width:22px;height:22px;flex:none;margin-top:2px;accent-color:#b88f1f}
+.need b{display:block}
+.need span{color:var(--muted);font-size:15px}
+.send{background:var(--lane)}
+.send .in{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+button{font:600 16px Archivo,system-ui,sans-serif;background:#d4a72c;color:#1f1f1f;border:0;border-radius:8px;padding:12px 20px;min-height:44px;cursor:pointer}
+#out{width:100%;display:none;margin-top:12px}
+.note{font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top band"><div class="in"><img src="data:image/png;base64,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" alt="Big Ben"><span><b>Inventory Management System</b> · Process flows · draft v0.4 for review</span></div></header>
+
+<section class="hero band"><div class="in">
+<h1>How stock moves through every warehouse</h1>
+<p>Fourteen flows, from sign-in to the month-end MUR, for Central and for every plant and project warehouse. Check each one against how your warehouse really works. Answer the questions under each flow, type what's missing in its notes box, then press <b>Copy all notes</b> at the bottom and paste them back to me in our chat.</p>
+<nav class="life" id="life" aria-label="Item lifecycle"></nav>
+</div></section>
+
+<div class="nav"><div class="in scroll" id="nav"></div></div>
+
+<section class="band" style="padding-block:18px"><div class="in legend" id="legend"></div></section>
+
+<main id="flows"></main>
+
+<section class="band flow" id="missing"><div class="in">
+<h2>Not in the flows yet: do you need these?</h2>
+<p class="sub">Tick anything you want added to version 1. Unticked items stay out, or move to a later version.</p>
+<div class="need" id="need"></div>
+</div></section>
+
+<section class="band send"><div class="in">
+<div><h2 style="margin:0">Send me your review</h2><p class="note" style="margin:4px 0 0">Your notes are saved in this browser until you copy them.</p></div>
+<button type="button" id="copy">Copy all notes</button>
+<textarea id="out" readonly aria-label="Your notes, ready to copy"></textarea>
+</div></section>
+
+<script>
+{
+const P='Project / Requester',W='Warehouse staff',S='System (automatic)',A='Approver (see note)';
+const APPR=' Approver: Central = Head, Supervisor or Controller · Plant = General Manager / IM Head · Project site = assigned Engineer or IM Head.';
+const flows=[
+{id:'signin',name:'Sign-in',title:'Sign-in: users only open the warehouse they are assigned to',
+sub:'After logging in, the user enters a Warehouse Code. Central Warehouse staff and officers can enter any code and switch warehouses without logging out.',
+lanes:['User (all roles)',S],
+nodes:[['a',0,0,'start','Opens IMS'],['b',0,1,'step','Username +\npassword'],['c',0,2,'step','Enter\nWarehouse Code'],['d',1,3,'dec','Assigned to\nthis code?'],['e',1,4,'sys','Opens that\nwarehouse only'],['f',0,5,'end','Works in that\nwarehouse']],
+edges:[['a','b'],['b','c'],['c','d'],['d','c','no: refused',1,-10],['d','e'],['e','f']],
+cap:'The active warehouse is always shown at the top of the screen, so no one posts to the wrong warehouse.',
+q:['Should the last warehouse code be remembered on that device, so users only type it once?','Should users be signed out automatically after some minutes of no activity (e.g. 30 minutes)?','Do you need an "all warehouses" view for officers, to see stock across every warehouse at once?']},
+{id:'site',name:'Site receiving',title:'Site receiving: sites type the WS#, MDR# or TS# and enter what actually arrived',
+sub:'Central releases to a plant or project warehouse with a WS, an MDR or a TS. The stock is in transit until the site receives it.',
+lanes:['Central Warehouse',S,'Site / plant warehouse','Central staff & officers'],
+nodes:[['a',0,0,'start','Site request\n(RS)'],['b',0,1,'step','Prepare\nWS, MDR or TS'],['c',0,2,'step','Release\nand load'],['d',0,3,'doc','Print\nWS / MDR / TS'],['e',1,4,'sys','Leaves Central\nIn Transit'],['f',2,5,'step','Type WS# / MDR#\n/ TS#: lines fill in'],['g',2,6,'step','Enter actual qty\nper line'],['h',1,7,'dec','Matches\nwhat was sent?'],['i',1,8,'sys','Yes: added to\nsite stock'],['j',3,8,'step','Resolve: correct\nstock or document']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h'],['h','i'],['h','j','short / over / damaged'],['j','i','',1]],
+cap:'Differences stay on Central\'s "Receiving discrepancies" list until Central staff or officers resolve them. Every resolution is logged.',
+q:['Does a WS, MDR or TS need approval before Central releases it?','When does Central use a WS, an MDR, or a TS when sending to a site? (e.g. MDR for materials, TS for tools)','How many days can a release stay "in transit" before Central gets an alert?']},
+{id:'lp',name:'Local purchase',title:'Local purchase: sites record what Site Engineers buy locally',
+sub:'Site Engineers do the buying. The warehouse only records the purchase so the items enter the site\'s stock or tools register.',
+lanes:['Site Engineer','Site warehouseman',S],
+nodes:[['a',0,0,'start','Buys items\nlocally'],['b',0,1,'step','Hands over items\n+ OR / SI'],['c',1,2,'step','Encode Local\nPurchase'],['d',2,3,'dec','Item in\nmaster list?'],['f',1,3,'step','Send Item\nRequest'],['e',2,4,'sys','Add to site stock\n(FIFO) or tools'],['g',1,5,'end','Shows in site\nreports']],
+edges:[['a','b'],['b','c'],['c','d'],['d','f','no'],['d','e'],['f','e','after IM Head approval',1],['e','g']],
+cap:'The Site Engineer is recorded as the purchaser, with supplier, OR/SI#, quantity and unit cost.',
+q:['Does a local purchase need a number series (e.g. LP-URC-00001) and a printable form?','Should local purchases have a peso limit, above which the IM Head is notified?','Are local purchases also charged to the project budget report?']},
+{id:'ir',name:'Item request',title:'Item request: new items need IM Head approval so codes stay aligned with Central',
+sub:'Sites can propose new items, but they can only be used once the IM Head confirms the code and description.',
+lanes:['Site warehouseman','IM Head',S],
+nodes:[['a',0,0,'start','Item not in\nmaster list'],['b',0,1,'step','Request: description\nunit, category'],['c',1,2,'dec','Same as an\nexisting item?'],['d',1,3,'step','Yes: link to\nexisting code'],['e',1,4,'step','No: assign\nCW-aligned code'],['f',2,5,'sys','Item active\nrequester notified'],['g',0,6,'end','Uses item in\ntransactions']],
+edges:[['a','b'],['b','c'],['c','d'],['c','e','no'],['d','f'],['e','f'],['f','g']],
+cap:'Until it is approved, the requested item cannot be used in any withdrawal, receipt or local purchase.',
+q:['Can the IM Head delegate item approval to the Supervisor or a Specialist?','Should a rejected request show a reason to the site?']},
+{id:'rs',name:'Requisition Slip',title:'Requisition Slip: every RS is tracked until fully served',
+sub:'Staff encode the paper RS. The system keeps the status up to date and sends any shortfall to the Purchase Queue.',
+lanes:[P,W,S,A],
+nodes:[['a',0,0,'start','Submits RS\n(paper form)'],['b',1,1,'step','Encode RS\nproject + items'],['c',2,2,'sys','Status:\nPending'],['d',2,3,'dec','Enough stock\nper line?'],['e',1,4,'step','Serve through\nwithdrawal'],['f',2,4,'sys','Short: add to\nPurchase Queue'],['g',2,5,'sys','Partially Served\nor Served'],['h',3,2,'appr','Cancel RS\n(with reason)']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e','yes'],['d','f'],['e','g'],['c','h','if needed',1]],
+cap:'The RS status is never typed by hand. It changes automatically as withdrawals serve each line.',
+q:['Do you also want the requester\'s approval (e.g. Project Manager) recorded in the system, or is the signed paper RS enough?','Should the system warn you when an RS passes its "date needed" and is still not served?','Can one RS be served by more than one warehouse (e.g. part from Central, part from a plant)?']},
+{id:'wd',name:'Withdrawal',title:'Withdrawal: consumables leave only with approval and a CW slip',
+sub:'Works with an RS#, a JO#, or no reference at all (common at project sites). Project and purpose are always required. Released only by the warehouseman assigned to that warehouse.'+APPR,
+lanes:[P,W,S,A],
+nodes:[['a',0,0,'start','Requests\nitems'],['b',1,1,'step','New withdrawal\npick reference'],['c',2,2,'sys','RS#: unserved\nlines fill in'],['d',1,3,'step','Add / edit items\nscan or search'],['e',1,4,'step','Submit for\napproval'],['f',3,5,'appr','Approve?'],['g',1,6,'step','Release\nitems'],['h',2,7,'sys','Deduct stock FIFO\nupdate RS'],['i',1,8,'doc','Print WS\nCW- or PS-code-'],['j',0,9,'end','Receives\nitems']],
+edges:[['a','b'],['b','c','RS#'],['c','d'],['b','d','JO# or none: project + purpose'],['d','e'],['e','f'],['f','d','rejected',1,-10],['f','g','approved'],['g','h'],['h','i'],['i','j']],
+cap:'Each warehouse has its own WS series: Central uses CW-#####, plants and sites use PS-code-##### (e.g. PS-URC-00001). Stock can never go negative.',
+q:['Should urgent or small withdrawals be releasable without waiting for approval (e.g. below a peso amount)?','Should the person who received the items be typed in, or is their signature on the printed slip enough?','Can a withdrawal be charged to a different project than the one on the RS?']},
+{id:'po',name:'Stock PO receiving',title:'Stock PO: deliveries go into warehouse stock at the PO cost',
+sub:'POs are encoded for monitoring. Receiving against the PO# adds the stock and creates a FIFO cost layer.',
+lanes:['Office staff','Supplier',W,S],
+nodes:[['a',0,0,'start','PO issued\nby Purchasing'],['b',0,1,'step','Encode Stock PO'],['c',3,2,'sys','PO: Pending\nqueue item In PO'],['d',1,3,'step','Delivers with\nDR + SI'],['e',2,4,'step','Type PO#\nlines fill in'],['f',2,5,'step','Enter qty received\ncheck condition'],['g',3,6,'sys','Add stock\nnew FIFO layer'],['h',3,7,'sys','PO: Partially\nServed or Served'],['i',2,8,'doc','Print Receiving\nReport']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h'],['h','i']],
+cap:'Partial deliveries are allowed. The PO stays Partially Served until every line is fully received.',
+q:['Can a supplier deliver more than the PO quantity? Should that be blocked or allowed with approval?','Do deliveries need an inspection or QC step before they count as stock?','Should DR# and SI# be required, or optional?']},
+{id:'spo',name:'Special PO',title:'Special PO: non-stock items pass through the warehouse to the project',
+sub:'For items not in the master list. They are received and delivered, but never counted in warehouse stock or value.',
+lanes:['Office staff','Supplier',W,P,S],
+nodes:[['a',0,0,'start','Encode Special PO\nitems + project'],['b',1,1,'step','Delivers to\nwarehouse'],['c',2,2,'step','Receive\n(not in stock)'],['d',4,3,'sys','Status: received\nfor delivery'],['e',2,4,'step','Deliver to\nproject'],['f',2,5,'doc','Print delivery\nslip'],['g',3,6,'end','Project receives\nand signs'],['h',4,7,'sys','PO: Served']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h']],
+cap:'A Special PO is Served only when the items reach the project, not when they reach the warehouse.',
+q:['Does the Special PO delivery slip have its own form code?','Can the supplier deliver straight to the project site? If yes, who confirms receipt in the system?','How long can Special PO items wait in the warehouse before you want an alert?']},
+{id:'pq',name:'Purchase Queue',title:'Purchase Queue: one list of everything you need to buy',
+sub:'Fed by RS shortfalls and by items that drop below their reorder point. Items leave the queue once their PO is received.',
+lanes:[W,S,'Office staff'],
+nodes:[['a',0,0,'start','RS cannot be\nfully served'],['b',1,0,'sys','Stock below\nreorder point'],['c',1,1,'sys','Purchase\nQueue'],['d',2,2,'step','Gets notification\nreviews queue'],['e',2,3,'doc','Export list\nfor Purchasing'],['f',2,4,'step','Encode PO\nfor the items'],['g',1,5,'sys','Queue item:\nIn PO'],['h',0,6,'step','Receive PO'],['i',1,7,'sys','Leaves queue\nRS can be served']],
+edges:[['a','c'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h'],['h','i']],
+cap:'Each queued item shows why it is there: the RS# it is short for, or its reorder point.',
+q:['Who should get the "need to purchase" notification: all office roles, or only specific people?','Should the Purchasing team have their own read-only login to see the queue?','Should the reorder quantity be suggested automatically (e.g. based on the last 3 months of usage)?']},
+{id:'tr',name:'Transfer',title:'Transfer: stock and tools move between warehouses with approval',
+sub:'Consumables move by quantity, tools by Tool ID. Both use the Transfer Slip.'+APPR,
+lanes:['Source warehouse',A,S,'Destination warehouse'],
+nodes:[['a',0,0,'start','Create\nTransfer Slip'],['b',1,1,'appr','Approve?'],['c',0,2,'step','Dispatch'],['d',0,3,'doc','Print\nTransfer Slip'],['e',2,4,'sys','In Transit'],['f',3,5,'step','Receive, check\nqty + condition'],['g',2,6,'sys','Add to\ndestination'],['h',3,7,'step','Report shortage\nif any']],
+edges:[['a','b'],['b','a','rejected',1,-10],['b','c','approved'],['c','d'],['d','e'],['e','f'],['f','g'],['g','h','',1]],
+cap:'While in transit, the stock belongs to neither warehouse, so nothing gets counted twice.',
+q:['Should the destination have a deadline to confirm receipt (e.g. 3 days) before you get an alert?','Who handles a shortage on arrival: the source, the destination, or an Admin adjustment?','Do transfers between two project sites (not via Central) also need approval?']},
+{id:'tools',name:'Tools',title:'Tools: every Tool ID is either available, borrowed, or accounted to someone',
+sub:'Each plant and project keeps its own tools. Borrowed tools have a due date; accounted tools have a responsible custodian.',
+lanes:['Borrower / Custodian',W,S,A],
+nodes:[['a',0,0,'start','Needs a tool'],['b',1,1,'step','Scan Tool ID'],['c',1,2,'dec','Borrow or\nAccounted To?'],['d',2,2,'sys','Borrowed\ndue date set'],['e',3,3,'appr','Approve\naccountability'],['f',1,4,'doc','Print slip or\naccountability form'],['g',0,5,'step','Uses tool'],['h',0,6,'step','Returns tool'],['i',1,7,'step','Check\ncondition'],['j',2,8,'sys','Available or\nUnder Repair']],
+edges:[['a','b'],['b','c'],['c','d','borrow'],['c','e','accounted to'],['d','f'],['e','f'],['f','g'],['g','h'],['h','i'],['i','j']],
+cap:'Every movement is saved in the tool\'s history, so you can see who had a Tool ID on any date.',
+q:['What is your Tool ID format (e.g. BP-T-0012)? Do you already have tool lists per plant?','Is "Accounted To" always a person, or can a tool be accounted to a project?','How many days before a borrowed tool counts as overdue? Should the borrower\'s supervisor be alerted?','Do you need a clearance check (no unreturned tools) when an employee resigns or a project closes?']},
+{id:'ret',name:'Return / Backload',title:'Return / Backload: unused items go back into stock at their original cost',
+sub:'Used when a project returns materials, or when items are backloaded from closed sites.',
+lanes:[P,W,A,S],
+nodes:[['a',0,0,'start','Returns unused\nitems / backload'],['b',1,1,'step','Create return\nref CW# / TS#'],['c',1,2,'step','Check qty\nand condition'],['d',2,3,'appr','Approve?'],['e',3,4,'sys','Back to stock\noriginal cost'],['f',1,5,'doc','Print\nreturn slip']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e','approved'],['e','f']],
+cap:'Returned quantities are subtracted from the project\'s consumption in the reports.',
+q:['Do returns need Admin approval, or can the warehouseman post them directly?','Where do damaged returns go: back to stock, a "Damaged / For disposal" area, or straight to disposal?','Do you need a separate Return Slip form, or is a note on the Transfer Slip enough?']},
+{id:'cnt',name:'Stock count',title:'Stock count: variances only change stock after Admin approval',
+sub:'For your daily counts and full physical counts. Replaces the "Daily count" and "Actual count" Excel sheets.',
+lanes:['Counter (Staff / Accuracy)',S,A],
+nodes:[['a',0,0,'start','Start count\nwarehouse / rack'],['b',1,1,'sys','Generate\ncount sheet'],['c',0,2,'step','Enter actual\ncount'],['d',1,3,'sys','Compute\nvariance'],['e',0,4,'step','Give reason\nfor variance'],['f',2,5,'appr','Approve\nadjustment?'],['g',1,6,'sys','Post adjustment\n(FIFO)'],['h',0,7,'doc','Variance\nreport']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','c','recount',1,-10],['f','g','approved'],['g','h']],
+cap:'Counted items with no variance are saved too, as proof of the count.',
+q:['Should counts be "blind" (system quantity hidden from the counter until they submit)?','How often: a few racks daily (cycle count), a full count monthly, or both?','Who approves adjustments above a certain value, e.g. only the Head?']},
+{id:'rep',name:'Month-end reports',title:'Month-end: the MUR builds itself from posted transactions',
+sub:'No more manual running balances. Pick the warehouse and period, review, sign, print or export.',
+lanes:[S,'Office staff',A],
+nodes:[['a',0,0,'sys','All posted\ntransactions'],['b',1,1,'step','Pick warehouse\n+ period'],['c',0,2,'sys','Build MUR\nF-IM-1.2b'],['d',0,3,'sys','Status report\nfast / slow / non'],['e',2,4,'appr','Review\nand sign'],['f',1,5,'doc','Print or\nexport Excel'],['g',0,6,'sys','Lock the\nmonth?']],
+edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g','',1]],
+cap:'The dashed box is a proposal. Locking the month would stop back-dated changes after sign-off.',
+q:['Should a month be locked after the MUR is signed, so no one can post back-dated transactions?','Who signs the MUR (Prepared by / Checked by / Approved by)?','Which other monthly reports do you submit today that the system should also produce?']}
+];
+const needs=[
+['New item approval','Staff and warehousemen request a new item code, and an Admin approves it. This stops duplicate items.'],
+['Raw materials for Batching','Cement, sand and aggregates are often consumed per production run (cubic meters of concrete), not per withdrawal slip. How is this recorded today?'],
+['Disposal / scrap of damaged items','A disposal request with approval, removing damaged stock from inventory with a record.'],
+['Expiry date tracking','Expiry dates for items like sealants, epoxy and paint, with near-expiry alerts.'],
+['Email notifications','Approvals and purchase-queue alerts sent by email as well as in the app.'],
+['Fuel and lubricants','Track diesel and oil issued to equipment or vehicles.'],
+['Equipment / vehicle charging','Charge withdrawals to an equipment or plate number, not only to a project.']
+];
+const lifeStages=[['Sign in','Warehouse code','signin'],['Request','RS encoded','rs'],['Purchase','Purchase Queue → PO','pq'],['Receive','Receiving Report','po'],['Issue','Withdrawal Slip (CW)','wd'],['Move','Transfer Slip','tr'],['Site receiving','WS# / MDR# / TS#','site'],['Local purchase','Site Engineer buys','lp'],['Tools','Borrow / Accounted To','tools'],['Return','Backload','ret'],['Count','Variance + adjustment','cnt'],['Report','MUR + Status report','rep']];
+
+const LW=132,CW=158,NW=142,NH=62,LH=106;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function txt(x,y,label,cls){
+  const ls=label.split('\n'),h=17,y0=y-(ls.length-1)*h/2+4;
+  return '<text x="'+x+'" y="'+y0+'" text-anchor="middle" class="'+cls+'">'+ls.map((l,i)=>'<tspan x="'+x+'" dy="'+(i?h:0)+'">'+esc(l)+'</tspan>').join('')+'</text>';
+}
+function node(n,p){
+  const [,,,t,label]=n,x0=p.x-NW/2,y0=p.y-NH/2;
+  let sh='',cls='nt';
+  if(t==='start'||t==='end')sh='<rect x="'+x0+'" y="'+y0+'" width="'+NW+'" height="'+NH+'" rx="'+NH/2+'" fill="var(--card)" stroke="currentColor" stroke-width="1.8"/>',cls='nt b';
+  else if(t==='appr')sh='<rect x="'+x0+'" y="'+y0+'" width="'+NW+'" height="'+NH+'" rx="6" fill="var(--red)"/>',cls='nt b w';
+  else if(t==='sys')sh='<rect x="'+x0+'" y="'+y0+'" width="'+NW+'" height="'+NH+'" rx="6" fill="var(--sysbg)" stroke="var(--sys)" stroke-width="1.5" stroke-dasharray="5 3"/>',cls='nt s';
+  else if(t==='doc')sh='<path d="M'+x0+','+y0+'h'+NW+'v'+(NH-8)+'q'+(-NW/4)+',10 '+(-NW/2)+',0t'+(-NW/2)+',0z" fill="var(--doc)" stroke="currentColor" stroke-width="1.2"/>';
+  else if(t==='dec')sh='<polygon points="'+[x0+14,y0,x0+NW-14,y0,x0+NW,p.y,x0+NW-14,y0+NH,x0+14,y0+NH,x0,p.y].join(' ')+'" fill="var(--card)" stroke="var(--redink)" stroke-width="1.8"/>',cls='nt b';
+  else sh='<rect x="'+x0+'" y="'+y0+'" width="'+NW+'" height="'+NH+'" rx="6" fill="var(--card)" stroke="currentColor" stroke-width="1.2"/>';
+  return sh+txt(p.x,p.y-(t==='doc'?3:0),label,cls);
+}
+function route(a,b,s,t,o){
+  if(s[1]===t[1]&&t[2]===s[2]+1)return{d:'M'+(a.x+NW/2)+','+a.y+'H'+(b.x-NW/2-3),lx:(a.x+b.x)/2,ly:a.y-8,an:'middle'};
+  if(s[2]===t[2]){const dn=t[1]>s[1];return{d:'M'+a.x+','+(a.y+(dn?NH/2:-NH/2))+'V'+(b.y+(dn?-NH/2-3:NH/2+3)),lx:a.x+7,ly:(a.y+b.y)/2+4,an:'start'};}
+  if(t[2]===s[2]+1){const mx=a.x+CW/2;return{d:'M'+(a.x+NW/2)+','+a.y+'H'+mx+'V'+b.y+'H'+(b.x-NW/2-3),lx:mx+6,ly:(a.y+b.y)/2+4,an:'start'};}
+  let by,d;
+  if(t[1]>s[1]){by=(s[1]+1)*LH+o;d='M'+a.x+','+(a.y+NH/2)+'V'+by+'H'+b.x+'V'+(b.y-NH/2-3);}
+  else if(t[1]<s[1]){by=s[1]*LH+o;d='M'+a.x+','+(a.y-NH/2)+'V'+by+'H'+b.x+'V'+(b.y+NH/2+3);}
+  else{by=s[1]*LH+8+o;d='M'+a.x+','+(a.y-NH/2)+'V'+by+'H'+b.x+'V'+(b.y-NH/2-3);}
+  return{d,lx:(a.x+b.x)/2,ly:by-6,an:'middle'};
+}
+function svg(f){
+  const cols=Math.max(...f.nodes.map(n=>n[2]))+1,Wd=LW+cols*CW+8,H=f.lanes.length*LH;
+  const pos={},by={};
+  f.nodes.forEach(n=>{pos[n[0]]={x:LW+n[2]*CW+CW/2,y:n[1]*LH+LH/2};by[n[0]]=n;});
+  let o='<svg role="img" aria-label="'+esc(f.title)+'" viewBox="0 0 '+Wd+' '+H+'" style="width:max(100%,'+Math.round(Wd*.76)+'px);height:auto">';
+  o+='<defs><marker id="ar-'+f.id+'" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>';
+  f.lanes.forEach((l,i)=>{
+    o+='<rect x="0" y="'+i*LH+'" width="'+Wd+'" height="'+LH+'" fill="'+(i%2?'var(--bg)':'var(--lane)')+'"/>';
+    if(i)o+='<line x1="0" x2="'+Wd+'" y1="'+i*LH+'" y2="'+i*LH+'" stroke="var(--line)"/>';
+    const words=l.split(' '),ls=[];let cur='';
+    words.forEach(w=>{if((cur+' '+w).trim().length>16){ls.push(cur.trim());cur=w;}else cur+=' '+w;});ls.push(cur.trim());
+    o+='<text x="14" y="'+(i*LH+LH/2-(ls.length-1)*8+4)+'" class="ln">'+ls.map((x,j)=>'<tspan x="14" dy="'+(j?16:0)+'">'+esc(x)+'</tspan>').join('')+'</text>';
+  });
+  o+='<line x1="'+(LW-8)+'" x2="'+(LW-8)+'" y1="0" y2="'+H+'" stroke="var(--line)"/>';
+  f.edges.forEach(e=>{
+    const [s,t,lab,dash,off]=e,r=route(pos[s],pos[t],by[s],by[t],off||0);
+    o+='<path d="'+r.d+'" fill="none" stroke="currentColor" stroke-opacity=".8" stroke-width="1.5"'+(dash?' stroke-dasharray="6 4"':'')+' marker-end="url(#ar-'+f.id+')"/>';
+    if(lab)o+='<text x="'+r.lx+'" y="'+r.ly+'" text-anchor="'+r.an+'" class="el">'+esc(lab)+'</text>';
+  });
+  f.nodes.forEach(n=>{o+=node(n,pos[n[0]]);});
+  return o+'</svg>';
+}
+const st='<style>.nt{font:500 14px Archivo,system-ui,sans-serif;fill:var(--ink)}.nt.b{font-weight:700}.nt.w{fill:#1f1f1f}.nt.s{fill:var(--sys)}.ln{font:600 14px Archivo,system-ui,sans-serif;fill:var(--muted)}.el{font:600 13px Archivo,system-ui,sans-serif;fill:var(--redink);paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}</style>';
+document.head.insertAdjacentHTML('beforeend',st);
+
+const KEY='bbims-flow-notes-v1';
+let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){saved={};}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}};
+
+document.getElementById('life').innerHTML=lifeStages.map(s=>'<a href="#'+s[2]+'"><strong>'+esc(s[0])+'</strong><small>'+esc(s[1])+'</small></a>').join('');
+document.getElementById('nav').innerHTML=flows.map(f=>'<a href="#'+f.id+'">'+esc(f.name)+'</a>').join('')+'<a href="#missing">Not yet included</a>';
+const lg=[['start','Start / end'],['step','A person does this'],['appr','Approval (that warehouse\'s approver)'],['sys','System does this automatically'],['doc','Printable form'],['dec','Choice']];
+document.getElementById('legend').innerHTML=lg.map(l=>{
+  const s={id:'lg',nodes:[]};
+  let sh;
+  if(l[0]==='start')sh='<rect x="1" y="1" width="30" height="16" rx="8" fill="var(--card)" stroke="currentColor" stroke-width="1.5"/>';
+  else if(l[0]==='appr')sh='<rect x="1" y="1" width="30" height="16" rx="3" fill="var(--red)"/>';
+  else if(l[0]==='sys')sh='<rect x="1" y="1" width="30" height="16" rx="3" fill="var(--sysbg)" stroke="var(--sys)" stroke-dasharray="4 2"/>';
+  else if(l[0]==='doc')sh='<path d="M1,1h30v12q-7.5,5 -15,0t-15,0z" fill="var(--doc)" stroke="currentColor"/>';
+  else if(l[0]==='dec')sh='<polygon points="6,1 26,1 31,9 26,17 6,17 1,9" fill="var(--card)" stroke="var(--redink)" stroke-width="1.5"/>';
+  else sh='<rect x="1" y="1" width="30" height="16" rx="3" fill="var(--card)" stroke="currentColor"/>';
+  return '<span><svg width="32" height="18" viewBox="0 0 32 18" style="color:var(--ink)">'+sh+'</svg>'+esc(l[1])+'</span>';
+}).join('')+'<span><svg width="40" height="18" viewBox="0 0 40 18" style="color:var(--ink)"><line x1="1" y1="9" x2="39" y2="9" stroke="currentColor" stroke-width="1.5" stroke-dasharray="6 4"/></svg>Optional or exception path</span>';
+
+document.getElementById('flows').innerHTML=flows.map(f=>
+ '<section class="band flow" id="'+f.id+'"><div class="in"><h2>'+esc(f.title)+'</h2><p class="sub">'+esc(f.sub)+'</p>'+
+ '<figure><div class="diag">'+svg(f)+'</div><figcaption>'+esc(f.cap)+'</figcaption></figure>'+
+ '<div class="rev"><div><h3>Questions to check</h3><ul>'+f.q.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>'+
+ '<div><h3><label for="n-'+f.id+'">What should we add or change here?</label></h3><textarea id="n-'+f.id+'" data-k="'+f.id+'" placeholder="Answers to the questions, missing steps, different names you use..."></textarea></div></div></div></section>').join('');
+
+document.getElementById('need').innerHTML=needs.map((n,i)=>'<label><input type="checkbox" id="need-'+i+'" data-n="'+i+'"><div><b>'+esc(n[0])+'</b><span>'+esc(n[1])+'</span></div></label>').join('');
+
+document.querySelectorAll('textarea[data-k]').forEach(t=>{t.value=saved[t.dataset.k]||'';t.addEventListener('input',()=>{saved[t.dataset.k]=t.value;save();});});
+document.querySelectorAll('input[data-n]').forEach(c=>{c.checked=!!(saved.need&&saved.need[c.dataset.n]);c.addEventListener('change',()=>{saved.need=saved.need||{};saved.need[c.dataset.n]=c.checked;save();});});
+
+const out=document.getElementById('out'),btn=document.getElementById('copy');
+btn.addEventListener('click',()=>{
+  let s='Process flow review (v0.4)\n';
+  flows.forEach(f=>{const v=(saved[f.id]||'').trim();if(v)s+='\n## '+f.name+'\n'+v+'\n';});
+  const ticked=needs.filter((n,i)=>saved.need&&saved.need[i]).map(n=>'- '+n[0]);
+  s+='\n## Add to version 1\n'+(ticked.length?ticked.join('\n'):'- (none ticked)')+'\n';
+  out.value=s;out.style.display='block';
+  const done=()=>{btn.textContent='Copied. Paste it in our chat';};
+  const fail=()=>{out.focus();out.select();btn.textContent='Select all and copy the text below';};
+  try{navigator.clipboard.writeText(s).then(done,fail);}catch(e){fail();}
+});
+}
+</script>
+</body>
+</html>
