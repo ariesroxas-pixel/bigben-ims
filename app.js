@@ -24,6 +24,8 @@ import * as adjustments from "./page-adjustments.js";
 import * as dailycount from "./page-dailycount.js";
 import * as special from "./page-special.js";
 import * as archive from "./page-archive.js";
+import * as returns from "./page-returns.js";
+import * as damaged from "./page-damaged.js";
 
 const LOGO = "logo.png";
 const WH_KEY = "bbims-last-warehouse";
@@ -39,10 +41,12 @@ const PAGES = [
   { id: "special", label: "Special PO", mod: special, show: () => true },
   { id: "sitercv", label: "Receive from Central", mod: sitercv, show: () => true },
   { id: "lp", label: "Local purchase", mod: lp, show: () => true },
+  { id: "returns", label: "Return / Backload", mod: returns, show: () => true },
   { id: "discrepancies", label: "Receiving discrepancies", mod: disc, show: () => true },
   { id: "rs", label: "Requisition Slips (RS)", mod: rs, show: () => true },
   { id: "issue", label: "Issuing (WS / MDR / TS)", mod: issue, show: () => true },
   { id: "adjustments", label: "Adjustments", mod: adjustments, show: () => true },
+  { id: "damaged", label: "Damaged items", mod: damaged, show: () => true },
   { id: "dailycount", label: "Daily count", mod: dailycount, show: () => true },
   { id: "stock", label: "Stock on Hand", mod: stock, show: () => true },
   { id: "reports", label: "Reports", mod: reports, show: () => true },
@@ -59,46 +63,42 @@ const PAGES = [
   { id: "archive", label: "Archive", mod: archive, show: () => true },
 ];
 const byId = (id) => PAGES.find((x) => x.id === id);
-// Initial Setup: one sidebar entry; its screens share a tab strip.
-const SETUP = ["settings", "numbering", "opening"];
-
-// Sidebar layout (groups, menus with sub-items, plain links).
+// Sidebar as in the CW app: one entry per section; a section's other screens show under it while you are in it.
 const NAV = [
-  { id: "dashboard", icon: "dashboard" },
+  { key: "dashboard", label: "Dashboard", icon: "dashboard", pages: ["dashboard"] },
   { group: "Transactions" },
-  { menu: "receiving", label: "Receiving", icon: "truck", items: ["po", "receiving", "special", "sitercv", "lp", "discrepancies"] },
-  { menu: "production", label: "Production Use", icon: "drop", items: ["rs", "issue"] },
-  { menu: "stockctl", label: "Stock Control", icon: "clip", items: ["adjustments", "dailycount"] },
+  { key: "receiving", label: "Receiving", icon: "receiving", pages: ["receiving", "sitercv", "lp", "returns", "discrepancies"] },
+  { key: "requisitions", label: "Requisitions", icon: "requisitions", pages: ["rs"] },
+  { key: "issuance", label: "Issuance", icon: "issuance", pages: ["issue"] },
+  { key: "purchaseorders", label: "Purchase Orders", icon: "purchaseorders", pages: ["po", "special"] },
+  { key: "adjustments", label: "Adjustments", icon: "adjustments", pages: ["adjustments", "damaged"] },
+  { key: "dailycount", label: "Daily Count", icon: "dailycount", pages: ["dailycount"] },
   { group: "Records" },
-  { id: "stock", icon: "box" },
-  { id: "reports", icon: "chart" },
-  { menu: "master", label: "Master Data", icon: "db", items: ["items", "master", "requests", "projects", "warehouses"] },
-  { id: "archive", label: "Archive", icon: "archive", only: () => !isAdmin() },
+  { key: "reports", label: "Reports", icon: "reports", pages: ["reports"] },
+  { key: "items", label: "Items", icon: "items", pages: ["stock", "items", "master", "requests"] },
+  { key: "opening", label: "Beginning Balance", icon: "opening", pages: ["opening"] },
+  { key: "archive", label: "Archive", icon: "archive", pages: ["archive"] },
   { group: "Admin" },
-  { id: "users", icon: "users" },
-  { id: "audit", icon: "history" },
-  { id: "settings", label: "Initial Setup", icon: "gear", also: SETUP },
-  { id: "archive", label: "Archive Old Data", icon: "archive", only: isAdmin },
+  { key: "users", label: "Users", icon: "users", pages: ["users", "audit"] },
+  { key: "settings", label: "Settings", icon: "settings", pages: ["settings", "numbering", "warehouses", "projects"] },
 ];
+// icons of the CW app
 const ICONS = {
-  dashboard: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
-  truck: '<path d="M2.5 6.5h11v9h-11z"/><path d="M13.5 9.5h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
-  drop: '<path d="M12 3.2s6 6.4 6 10.8a6 6 0 01-12 0c0-4.4 6-10.8 6-10.8z"/>',
-  clip: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M9 13l2 2 4-4"/>',
-  box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-  chart: '<path d="M4 4v16h16"/><path d="M8.5 16v-4M12.5 16V8M16.5 16v-6"/>',
-  db: '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
+  dashboard: '<path d="M4 13h6V4H4zm10 7h6V11h-6zM4 20h6v-4H4zm10-11h6V4h-6z"/>',
+  receiving: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M12 11v10M3 7l9 4 9-4"/>',
+  requisitions: '<path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6M10 8h2"/>',
+  issuance: '<path d="M3 17h11V6H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/>',
+  purchaseorders: '<path d="M3 7h13l5 5v5h-3"/><path d="M3 7v10h3"/><circle cx="8" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M10 18h5"/>',
+  adjustments: '<path d="M5 4v16M12 4v16M19 4v16"/><path d="M3 9h4M10 15h4M17 7h4"/>',
+  dailycount: '<path d="M8 4h8v3H8z"/><path d="M6 6H5v14h14V6h-1"/><path d="M9 12l2 2 4-4M9 17h6"/>',
+  reports: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h7M9 9h3"/>',
+  items: '<path d="M3 4h18v5H3zM3 10h18v5H3zM3 16h18v4H3z"/><path d="M7 6.5h2M7 12.5h2M7 18h2"/>',
+  opening: '<path d="M4 20h16"/><path d="M6 20V9l6-5 6 5v11"/><path d="M10 20v-6h4v6"/><path d="M12 4V2"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.3-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.7c2 .7 3.2 2.5 3.5 5.3"/>',
-  history: '<path d="M3.5 12a8.5 8.5 0 102.6-6.1"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',
-  gear: '<path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z"/><circle cx="12" cy="12" r="3"/>',
-  archive: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-  chev: '<path d="M9 6l6 6-6 6"/>',
-  key: '<circle cx="7.5" cy="15.5" r="3.5"/><path d="M10 13l8.5-8.5M15.5 7.5l2 2M13.5 9.5l2 2"/>',
-  out: '<path d="M10 4H5v16h5"/><path d="M15 8l4 4-4 4M19 12H9.5"/>',
+  archive: '<path d="M3 4h18v4H3z"/><path d="M5 8v12h14V8"/><path d="M10 12h4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
 };
 const ico = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true" class="ico">${ICONS[n]}</svg>`;
-const MENU_KEY = "bbims-open-menus";
-const openMenus = () => { try { return JSON.parse(localStorage.getItem(MENU_KEY) || "[]"); } catch (e) { return []; } };
 
 
 // Dark / light mode button (top bar, and the screens before the app, as in the CW app). The choice is kept on the device.
@@ -246,11 +246,13 @@ function shell() {
   const p = state.profile, w = state.warehouse;
   app.innerHTML = `<div class="shell">
     <aside class="side" id="side">
-      <div class="brand"><img src="${LOGO}" alt="Big Ben"><small>IM Big Ben · Inventory</small></div>
+      <div class="side-head"><span class="side-logo"><img src="${LOGO}" alt="Big Ben"><b class="side-name">IM BIG BEN</b><small class="side-sub">Inventory Management System</small></span></div>
       <nav id="nav"></nav>
-      <div class="side-foot">
-        <div class="me"><span class="avatar">${esc(initials(p.full_name))}</span><div><b>${esc(p.full_name)}</b><small>${esc(p.position || ROLES[p.role].label)}</small></div></div>
-        <div class="me-actions"><button type="button" id="chPw">${ico("key")}Change password</button><button type="button" id="signOut">${ico("out")}Sign out</button></div>
+      <div class="side-user">
+        <span class="who">${esc(p.full_name)}</span>
+        <span class="role">${esc(p.position || ROLES[p.role].label)}</span>
+        <span class="role role-level">${esc(ROLES[p.role].label)} access</span>
+        <span class="side-links"><button type="button" class="link" id="chPw">Change password</button><button type="button" class="link" id="signOut">Sign out</button></span>
       </div>
     </aside>
     <div class="main">
@@ -319,44 +321,31 @@ export async function refreshNav() {
   }
   // slips waiting for this person's approval, and slips on the way to this warehouse
   const r = state.profile?.role, wid = state.warehouse?.id;
-  const [ap, tr] = await Promise.all([
-    r === "admin" || r === "approver" ? sb.from("documents").select("id", { count: "exact", head: true }).eq("warehouse_id", wid).eq("status", "for_approval") : { count: 0 },
+  const appr = r === "admin" || r === "approver";
+  const waiting = (types) => appr ? sb.from("documents").select("id", { count: "exact", head: true }).eq("warehouse_id", wid).eq("status", "for_approval").in("doc_type", types) : { count: 0 };
+  const [ap, tr, ret, dsp] = await Promise.all([
+    waiting(["WS", "MDR", "TS"]),
     sb.from("documents").select("id", { count: "exact", head: true }).eq("to_warehouse_id", wid).eq("status", "in_transit"),
+    waiting(["RET"]), waiting(["DSP"]),
   ]);
-  const badges = { requests: pending, issue: ap.count || 0, sitercv: tr.count || 0 };
-  const opened = openMenus();
+  const badges = { requests: pending, issue: ap.count || 0, sitercv: tr.count || 0, returns: ret.count || 0, damaged: dsp.count || 0 };
   const seen = (id) => byId(id)?.show();
   const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
-  const link = (e) => {
-    const pg = byId(e.id), on = e.id === cur || (e.also || []).includes(cur);
-    const label = e.label || pg.label;
-    return `<a href="#/${e.id}" ${on ? 'aria-current="page"' : ""}>${ico(e.icon)}<span class="lbl">${esc(label)}</span>${badge(badges[e.id])}</a>`;
-  };
   let html = "", group = "";
   for (const e of NAV) {
     if (e.group) { group = e.group; continue; }
-    const items = e.menu ? e.items.filter(seen) : [];
-    if (e.menu ? !items.length : !seen(e.id) || (e.only && !e.only())) continue;
-    if (group) { html += `<div class="group">${esc(group)}</div>`; group = ""; }
-    if (!e.menu) { html += link(e); continue; }
-    const here = items.includes(cur), open = here || opened.includes(e.menu);
-    const sum = items.reduce((a, id) => a + (badges[id] || 0), 0);
-    html += `<button type="button" class="menu ${here ? "here" : ""}" data-menu="${e.menu}" aria-expanded="${open}">${ico(e.icon)}<span class="lbl">${esc(e.label)}</span>${open ? "" : badge(sum)}<span class="chev">${ico("chev")}</span></button>
-      <div class="sub" ${open ? "" : "hidden"}>${items.map((id) => `<a href="#/${id}" ${id === cur ? 'aria-current="page"' : ""}><span class="lbl">${esc(byId(id).label)}</span>${badge(badges[id])}</a>`).join("")}</div>`;
+    const pages = e.pages.filter(seen);
+    if (!pages.length) continue;
+    if (group) { html += `<div class="nav-group">${esc(group)}</div>`; group = ""; }
+    const here = pages.includes(cur);
+    const sum = pages.reduce((a, id) => a + (badges[id] || 0), 0);
+    html += `<a href="#/${pages[0]}" data-sec="${e.key}" ${here ? 'aria-current="page"' : ""}>${ico(e.icon)}<span class="lbl">${esc(e.label)}</span>${here && pages.length > 1 ? "" : badge(sum)}</a>`;
+    if (here && pages.length > 1)
+      html += pages.map((id) => `<a href="#/${id}" class="nav-sub" ${id === cur ? 'aria-current="page"' : ""}><span class="lbl">${esc(byId(id).label)}</span>${badge(badges[id])}</a>`).join("");
   }
   nav.innerHTML = html;
-  $$("button[data-menu]", nav).forEach((b) => (b.onclick = () => {
-    const open = b.getAttribute("aria-expanded") !== "true";
-    b.setAttribute("aria-expanded", open);
-    b.nextElementSibling.hidden = !open;
-    const list = openMenus().filter((m) => m !== b.dataset.menu);
-    if (open) list.push(b.dataset.menu);
-    try { localStorage.setItem(MENU_KEY, JSON.stringify(list)); } catch (e) {}
-    const bd = b.querySelector(".badge"); if (open && bd) bd.remove();
-  }));
 }
 
-const initials = (n) => String(n || "?").trim().split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
 // Change password from the sidebar.
 function changePasswordDialog() {
@@ -386,7 +375,6 @@ async function route() {
   const seq = ++routeSeq;
   const [id, ...rest] = location.hash.replace(/^#\/?/, "").split("/");
   const pg = PAGES.find((x) => x.id === (id || "dashboard") && x.show()) || PAGES[0];
-  const tabs = SETUP.includes(pg.id) ? `<nav class="tabs setup-tabs">${SETUP.filter((x) => byId(x).show()).map((x) => `<a href="#/${x}" ${x === pg.id ? 'aria-current="page"' : ""}>${esc(byId(x).label)}</a>`).join("")}</nav>` : "";
   $("#side")?.classList.remove("open");
   await refreshNav();
   if (seq !== routeSeq) return;
@@ -394,8 +382,7 @@ async function route() {
   // that page keeps drawing into a box that is no longer on screen.
   const el = document.createElement("div");
   el.innerHTML = `<p class="muted">Loading…</p>`;
-  if (tabs) { const t = document.createElement("div"); t.innerHTML = tabs; $("#page").replaceChildren(t, el); }
-  else $("#page").replaceChildren(el);
+  $("#page").replaceChildren(el);
   try {
     await pg.mod.render(el, rest);
   } catch (e) {

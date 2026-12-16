@@ -194,8 +194,8 @@ BUILD.status = async () => {
     const sum = (f) => i.rows.filter(f).reduce((a, r) => a + r.qty, 0);
     const delivered = sum((r) => IN.includes(r.doc_type) || (r.doc_type === "TS" && r.qty > 0));
     const issued = -sum((r) => OUT.includes(r.doc_type) || (r.doc_type === "TS" && r.qty < 0));
-    const adjusted = sum((r) => r.doc_type === "ADJ" || r.doc_type === "OB" || r.doc_type === "RET");
-    const n = new Set(i.rows.filter((r) => r.qty < 0 && r.doc_type !== "ADJ").map((r) => r.doc_no)).size;
+    const adjusted = sum((r) => r.doc_type === "ADJ" || r.doc_type === "OB" || ["RET", "DMG", "DSP"].includes(r.doc_type));
+    const n = new Set(i.rows.filter((r) => r.qty < 0 && !["ADJ", "DMG"].includes(r.doc_type)).map((r) => r.doc_no)).size;
     const st = i.endQ <= 0 ? "out" : i.rop > 0 && i.endQ <= i.rop ? "buy" : "ok";
     const sug = i.rop > 0 && i.endQ <= i.rop ? Math.max(1, i.reorder_qty > 0 ? i.reorder_qty : Math.ceil(2 * i.rop - i.endQ)) : 0;
     return { i, delivered, issued, adjusted, st, sug, move: n >= 3 ? "Fast moving" : n >= 1 ? "Slow moving" : "Non moving" };

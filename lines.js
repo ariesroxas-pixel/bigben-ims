@@ -23,9 +23,9 @@ export function linesEditor(opts = {}) {
         ${opts.cost ? '<th class="n" style="width:130px">Unit cost</th><th class="n">' + (opts.amountLabel || "Amount") + '</th>' : ""}
         ${opts.delivered ? '<th class="n">Delivered</th>' : ""}
         ${opts.prior ? '<th style="width:110px">WS#</th><th>Served?</th><th class="n" style="width:100px">Qty served</th><th style="width:150px">Date issued</th>' : ""}
-        ${opts.remarks ? "<th>Remarks</th>" : ""}<th></th></tr></thead>
+        ${opts.condition ? '<th style="width:120px">Condition</th>' : ""}${opts.remarks ? "<th>Remarks</th>" : ""}<th></th></tr></thead>
       <tbody></tbody>
-      ${opts.cost ? `<tfoot><tr><td colspan="${opts.onhand ? 6 : 5}" class="n"><b>${opts.totalLabel || "Total"}</b></td><td class="n"><b class="tot">0.00</b></td><td colspan="${1 + (opts.delivered ? 1 : 0) + (opts.prior ? 4 : 0) + (opts.remarks ? 1 : 0)}"></td></tr></tfoot>` : ""}
+      ${opts.cost ? `<tfoot><tr><td colspan="${opts.onhand ? 6 : 5}" class="n"><b>${opts.totalLabel || "Total"}</b></td><td class="n"><b class="tot">0.00</b></td><td colspan="${1 + (opts.delivered ? 1 : 0) + (opts.prior ? 4 : 0) + (opts.condition ? 1 : 0) + (opts.remarks ? 1 : 0)}"></td></tr></tfoot>` : ""}
     </table></div>
     <button type="button" class="btn btn-sm addline">Add item</button>`;
   const tb = $("tbody", el);
@@ -94,6 +94,7 @@ export function linesEditor(opts = {}) {
         <td style="text-align:center"><input type="checkbox" class="ps" ${Number(line.prior_qty) > 0 ? "checked" : ""}></td>
         <td><input class="pq n" type="number" min="0" step="any" value="${Number(line.prior_qty) > 0 ? line.prior_qty : ""}"></td>
         <td><input class="pd" type="date" value="${esc(line.prior_date || "")}"></td>` : ""}
+      ${opts.condition ? `<td><select class="cond">${["Good", "Damaged"].map((c) => `<option ${line.condition === c ? "selected" : ""}>${c}</option>`).join("")}</select></td>` : ""}
       ${opts.remarks ? `<td><input class="r" value="${esc(line.remarks || "")}" placeholder="${opts.prior ? "e.g. bal 5, 25 pcs served" : ""}"></td>` : ""}
       <td class="row-actions"><button type="button" class="btn btn-sm del" title="Remove line" ${line.lockItem ? "disabled" : ""}>Remove</button></td>`;
     tb.appendChild(tr);
@@ -138,11 +139,12 @@ export function linesEditor(opts = {}) {
       if (!(q > 0)) throw new Error(`Line ${i + 1} (${tr._item.code}): enter a quantity.`);
       const { hint, ...extra } = tr._extra;
       if (opts.onhand && tr._onhand !== undefined && q > tr._onhand) throw new Error(`Line ${i + 1} (${tr._item.code}): only ${qty(tr._onhand)} on hand.`);
-      if (extra.max !== undefined && q > extra.max) throw new Error(`Line ${i + 1} (${tr._item.code}): only ${qty(extra.max)} left to serve on the RS.`);
+      if (extra.max !== undefined && q > extra.max) throw new Error(`Line ${i + 1} (${tr._item.code}): only ${qty(extra.max)} ${opts.maxText || "left to serve on the RS"}.`);
       delete extra.max;
       const row = { item_id: tr._item.id, qty: q, ...extra };
       if (opts.cost) row.unit_cost = Number(tr.querySelector(".c").value || 0);
       if (opts.remarks) row.remarks = tr.querySelector(".r").value.trim();
+      if (opts.condition) row.condition = tr.querySelector(".cond").value;
       if (opts.prior) {
         const pq = tr.querySelector(".ps").checked ? Number(tr.querySelector(".pq").value || 0) : 0;
         if (pq > q) throw new Error(`Line ${i + 1} (${tr._item.code}): qty served can't be more than the qty requested.`);
@@ -154,7 +156,7 @@ export function linesEditor(opts = {}) {
     if (!out.length) throw new Error("Add at least one item.");
     const seen = new Set();
     for (const r of out) {
-      if (!r.rs_line_id && !r.id && seen.has(r.item_id)) throw new Error("The same item is listed twice. Combine the quantities on one line.");
+      if (!r.rs_line_id && !r.id && !opts.allowRepeat && seen.has(r.item_id)) throw new Error("The same item is listed twice. Combine the quantities on one line.");
       seen.add(r.item_id);
     }
     return out;
@@ -163,7 +165,7 @@ export function linesEditor(opts = {}) {
 }
 
 // Item movement (stock card) for one item in one warehouse, with running balance.
-const MOVE_TYPE = { OB: "Opening", RR: "Received", LP: "Local purchase", WS: "Issued", MDR: "Issued", TS: "Transferred", ADJ: "Adjustment", RET: "Returned" };
+const MOVE_TYPE = { OB: "Opening", RR: "Received", LP: "Local purchase", WS: "Issued", MDR: "Issued", TS: "Transferred", ADJ: "Adjustment", RET: "Returned", DMG: "Tagged damaged", DSP: "Back to stock (repaired)" };
 export const moveType = (m) => (m.doc_type === "TS" && m.qty > 0 ? "Received (transfer)" : MOVE_TYPE[m.doc_type] || m.doc_type);
 
 // Stock card: FIFO cost layers (oldest goes out first) and every movement with its running balance.

@@ -73,6 +73,10 @@ Only needed for a brand-new database. The dev project is already set up.
    16. `016_special_po.sql` (Special PO: items received for a project wait outside stock until released on an MDR / TS; PO monitoring and MDR / TS monitoring)
    17. `017_void_edit.sql` (void a posted RR / WS / MDR / TS / LP with a reason (admin), correct a posted slip with a reason (stock and FIFO costs redone), edit history; RS: close a line with a note, cancel with a reason (admin); receiving warehouse / department list). Run once before it, by itself: `alter type public.doc_status add value if not exists 'voided';`
    18. `018_archive.sql` (Archive old data: the admin archives records dated before a month, the last 3 months stay live; archived records leave the working lists, are searched under Archive, and nobody can add, edit or void records dated before that month; a backup file downloads)
+   19. `019_returns.sql` (Return / Backload, Damaged items and Disposal: returns wait for approval; Good items go back to stock at the cost they went out with, Damaged items go to Damaged items; stock can be tagged damaged; disposals of damaged items are approved before they apply). Run once before it, by itself: `alter type public.doc_type add value if not exists 'DMG'; alter type public.doc_type add value if not exists 'DSP';`
+   20. `020_archive_damaged.sql` (Archive keeps a return or damaged tag live while some of its damaged items are not disposed yet)
+   21. `021_return_split.sql` (one item of a slip can be returned on two lines, part Good and part Damaged)
+   22. `022_damaged_fk.sql` (voiding a return or damaged tag also works after its disposal was voided or cancelled)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');
