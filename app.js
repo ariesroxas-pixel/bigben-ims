@@ -1,11 +1,18 @@
 // App start-up: sign-in → (change password) → Warehouse Code → main screens.
-import { sb, state, loginEmail, esc, $, $$, toast, errText, ROLES, isAdmin, canSeeAudit, canEdit } from "./lib.js";
+import { sb, state, loginEmail, esc, $, $$, toast, errText, ROLES, isAdmin, canSeeAudit, canEdit, dialog, when } from "./lib.js";
 import * as dashboard from "./page-dashboard.js";
 import * as items from "./page-items.js";
 import * as requests from "./page-requests.js";
 import * as warehouses from "./page-warehouses.js";
 import * as users from "./page-users.js";
 import * as audit from "./page-audit.js";
+import * as stock from "./page-stock.js";
+import * as rs from "./page-rs.js";
+import * as po from "./page-po.js";
+import * as receiving from "./page-receiving.js";
+import * as opening from "./page-opening.js";
+import * as numbering from "./page-numbering.js";
+import * as projects from "./page-projects.js";
 
 const LOGO = "logo.png";
 const WH_KEY = "bbims-last-warehouse";
@@ -16,10 +23,19 @@ const app = $("#app");
 // Pages in the sidebar. `show` decides who sees each one.
 const PAGES = [
   { id: "dashboard", label: "Dashboard", mod: dashboard, show: () => true },
+  { group: "Stock" },
+  { id: "stock", label: "Stock on hand", mod: stock, show: () => true },
+  { id: "rs", label: "Requisition Slips (RS)", mod: rs, show: () => true },
+  { id: "po", label: "Purchase Orders (PO)", mod: po, show: () => true },
+  { id: "receiving", label: "Receiving", mod: receiving, show: () => true },
+  { group: "Items" },
   { id: "items", label: "Item master", mod: items, show: () => true },
   { id: "requests", label: "Item requests", mod: requests, show: () => canEdit() || isAdmin() },
   { group: "Setup" },
   { id: "warehouses", label: "Warehouses", mod: warehouses, show: isAdmin },
+  { id: "projects", label: "Projects", mod: projects, show: isAdmin },
+  { id: "numbering", label: "Numbering", mod: numbering, show: isAdmin },
+  { id: "opening", label: "Opening balances", mod: opening, show: isAdmin },
   { id: "users", label: "Users", mod: users, show: isAdmin },
   { id: "audit", label: "Audit log", mod: audit, show: canSeeAudit },
 ];
@@ -158,6 +174,7 @@ function shell() {
         <div class="wh-badge"><b>${esc(w.code)}</b><span>${esc(w.name)}</span></div>
         <button class="btn btn-sm" id="switchWh">Switch warehouse</button>
         <span class="spacer"></span>
+        <button class="btn btn-sm bell" id="bell" title="Notifications">Notifications<span class="badge hidden" id="bellN"></span></button>
         <div class="who">${esc(p.full_name)}<small>${esc(p.position || ROLES[p.role].label)}</small></div>
         <button class="btn btn-sm" id="themeBtn"></button>
         <button class="btn btn-sm" id="signOut">Sign out</button>
@@ -177,7 +194,37 @@ function shell() {
     drawTheme();
   };
   drawTheme();
+  $("#bell").onclick = openNotifications;
+  bellCount();
   route();
+}
+
+// ---------------------------------------------------------------- notifications
+async function bellCount() {
+  const b = $("#bellN");
+  if (!b || !state.user) return;
+  const { count } = await sb.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  b.textContent = count > 99 ? "99+" : count || "";
+  b.classList.toggle("hidden", !count);
+}
+setInterval(() => document.visibilityState === "visible" && bellCount(), 60000);
+
+async function openNotifications() {
+  const d = dialog(`<h2>Notifications</h2><div id="nl"><p class="muted">Loading…</p></div>
+    <div class="actions"><button class="btn" id="allRead">Mark all as read</button><button class="btn btn-primary" data-close>Close</button></div>`);
+  const { data } = await sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(50);
+  const box = $("#nl", d);
+  box.innerHTML = data?.length ? data.map((n) => `<a class="notif ${n.read_at ? "" : "unread"}" href="${esc(n.link || "#")}" data-id="${n.id}">
+      <b>${esc(n.title)}</b>${n.body ? `<br>${esc(n.body)}` : ""}<small>${when(n.created_at)}</small></a>`).join("")
+    : `<p class="empty">No notifications.</p>`;
+  $$("a[data-id]", box).forEach((a) => a.addEventListener("click", async () => {
+    await sb.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", a.dataset.id).is("read_at", null);
+    d.close(); bellCount();
+  }));
+  $("#allRead", d).onclick = async () => {
+    await sb.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+    d.close(); bellCount();
+  };
 }
 
 export async function refreshNav() {
@@ -199,7 +246,7 @@ export async function refreshNav() {
     const badge = pg.id === "requests" && pending ? `<span class="badge">${pending}</span>` : "";
     html += `<a href="#/${pg.id}" ${pg.id === cur ? 'aria-current="page"' : ""}>${esc(pg.label)}${badge}</a>`;
   }
-  html += `<div class="group">Coming in Phase 2</div><div class="soon">Receiving · Withdrawals · Transfers · Stock · Reports</div>`;
+  html += `<div class="group">Coming next</div><div class="soon">WS · MDR · TS · Site receiving · Local purchase · Tools · Reports</div>`;
   nav.innerHTML = html;
 }
 
@@ -227,12 +274,14 @@ addEventListener("hashchange", route);
 
 // ---------------------------------------------------------------- start
 async function loadLookups() {
-  const [c, u] = await Promise.all([
+  const [c, u, pj] = await Promise.all([
     sb.from("categories").select("*").order("sort"),
     sb.from("units").select("*").order("code"),
+    sb.from("projects").select("*").order("name"),
   ]);
   state.categories = c.data || [];
   state.units = u.data || [];
+  state.projects = pj.data || [];
 }
 
 async function start() {

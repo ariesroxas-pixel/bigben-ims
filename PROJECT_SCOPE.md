@@ -347,7 +347,7 @@ Target: **an early-access version in January 2027**, so your team can try it, id
 |---|---|---|
 | **0 – Setup** | 10–16 Dec 2026 | ✅ Scope, GitHub repo, Supabase (Free) dev project |
 | **1 – Foundation** | 10–15 Dec | ✅ Sign-in with warehouse code, roles, warehouses, users, item master and import, item requests, audit log. **1.1:** official codes, auto-open single warehouse, 30-min idle sign-out |
-| **2 – Core stock** | 16 Dec – 9 Jan 2027 | Opening balances import, FIFO engine, RS encoding and monitoring, Stock PO receiving (DR/SI required, qty capped at PO), WS / MDR / TS with IM Head approval and printing, site receiving by WS#/MDR#/TS# with discrepancies, withdrawals, local purchase, **in-app notifications** |
+| **2 – Core stock** | 16 Dec – 9 Jan 2027 | **2a ✅ (16 Dec):** numbering, projects, opening balances, FIFO stock on hand, item movement, RS, Stock / Special PO, receiving with RR print, notifications. **2b:** WS / MDR / TS with IM Head approval and printing, site receiving by WS#/MDR#/TS# with discrepancies, withdrawals, local purchase, not-yet-received alerts (1 / 3 days) |
 | **3 – Control** | 9–23 Jan | Tools (Tool ID, accountability, borrower logsheet, repair), transfers with auditor confirmation, returns / backload / damaged / disposal, Reorder Point page and purchase queue with item movement, stock counts (blind / daily / monthly), adjustments |
 | **4 – Early access** | 23–31 Jan | MUR with sign-off and month lock, Special PO per project report, dashboard, opening balances loaded, training, feedback list |
 | **5 – Version 1 completion** | Feb – Mar 2027 | Raw materials for Batching, fuel and lubricants, equipment / vehicle charging, expiry tracking, **email** notifications |
@@ -367,15 +367,13 @@ All files sit in **one folder** (no subfolders), so they can be uploaded to GitH
 
 | # | Question | Needed for |
 |---|---|---|
-| 1 | **Withdrawal approval:** "All items must be approved by the IM Head". Does this replace Project Engineer / Plant GM approval at sites (D10, D12), or apply to Central only? | Phase 2 |
-| 2 | **Not-received alert:** 1 day (site receiving) or 5 days (Special PO). Proposed: 1 day for WS and TS, 5 days for MDR | Phase 2 |
-| 3 | **Main warehouse numbering:** do BBC-CWCons and BBC-CWMaint share one `CW-#####` series (continuing from 36847), or have separate series? Same question for RS and RR | Phase 2 |
-| 4 | **OPN vs WHSE:** confirm OPN = operations / raw materials stock and WHSE = warehouse consumables, and the names in §6.1. Are Mabalacat and URC Pampanga closed? | Phase 2 |
-| 5 | **Opening balances:** cut-off date, and one Excel per warehouse (Code, Qty, Unit cost) | Phase 2 |
-| 6 | **Form codes and revisions** for WS, MDR, TS, RR, accountability form and borrower logsheet (MUR is F-IM-1.2b Rev. 0) | Phase 2–3 |
-| 7 | **Detailed access per position** (to come). Who is "Officers" in notifications? | Phase 2 |
-| 8 | **Email notifications** need a free email-sending service (e.g. Resend free tier). In-app notifications come first | Phase 5 |
-| 9 | Raw Materials system code (Batching) | Phase 5 |
+| 1 | **Codes for Mabalacat and URC Pampanga** (added as BBC-MBT and BBC-URC for now) | Phase 2b |
+| 2 | **Which main warehouse continues the old CW-##### numbers** (set: BBC-CWCons continues CW-36847; BBC-CWMaint starts CWM-00001). Also the MDR and TS numbers. Change in Setup → Numbering | Phase 2b |
+| 3 | **Opening balance files:** one Excel per warehouse (template in Setup → Opening balances), as of 31 Dec 2026 | Phase 4 |
+| 4 | **Form codes and revisions** for WS, MDR, TS, RR, accountability form and borrower logsheet (MUR is F-IM-1.2b Rev. 0) | Phase 2b–3 |
+| 5 | **Detailed access per position** (to come). Who is "Officers" in notifications (now: admins) | Phase 2b |
+| 6 | **Email notifications** need a free email-sending service (e.g. Resend free tier). In-app notifications are in place | Phase 5 |
+| 7 | Raw Materials system code (Batching) | Phase 5 |
 
 ---
 
@@ -419,6 +417,12 @@ All files sit in **one folder** (no subfolders), so they can be uploaded to GitH
 | D34 | **Added to version 1:** new item approval (✅), raw materials for Batching, disposal / scrap, expiry dates, email notifications, fuel and lubricants, equipment / vehicle charging | Phase 5 (see §10) |
 | D35 | **Hosting on GitHub Pages** instead of Cloudflare; the repository is made public | Site at `ariesroxas-pixel.github.io/bigben-ims` |
 | D36 | **One folder, no subfolders**: the GitHub website upload only accepts files | ✅ Done |
+| D37 | **Supabase project moved** to *IMBigbenSystem* (16 Dec 2026). Newer projects need explicit table access (`004_grants.sql`) | ✅ Done |
+| D38 | **Withdrawal / release approval:** the IM Head approves in every warehouse; at project sites the **Project Engineer** and at plants the **General Manager** can also approve | `can_approve()`: admin anywhere, approver in their own warehouse |
+| D39 | **Not-yet-received alert:** reminder after **1 day**, overdue after **3 days** (also notifies officers and the sender) | Phase 2b |
+| D40 | **Each main warehouse has its own series** (and every warehouse numbers its own WS, MDR, TS, RR, LP, ADJ, RET) | ✅ Setup → Numbering |
+| D41 | **OPN = raw materials consumption, WHSE = consumables.** Mabalacat and URC Pampanga are **still open** | ✅ Re-added |
+| D42 | **Opening balances as of 31 Dec 2026, then monthly cut-off.** No transaction can be dated on or before a warehouse's opening balance date | ✅ Opening balance import; month lock in Phase 4 |
 
 ## 15. Existing Central Warehouse system (reviewed 14 Dec 2026)
 

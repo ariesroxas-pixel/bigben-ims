@@ -3,8 +3,10 @@
 One inventory system for the Central Warehouse and every plant and project warehouse of Big Ben Group.
 Plain HTML, CSS and JavaScript files (no build step) with a Supabase database.
 
-**Status:** Phase 1 (early version). It covers sign-in with warehouse codes, warehouses, users and roles, the item master, and item requests.
-Stock, receiving, withdrawals, MDR/TS, transfers, counts and reports come in Phase 2 and 3. See `PROJECT_SCOPE.md`.
+**Status:** Phase 2a. Sign-in with warehouse codes, warehouses, users and roles, item master and item requests (Phase 1), plus
+stock on hand (FIFO), item movement, opening balances, Requisition Slips, Purchase Orders, PO receiving with printable RR,
+projects, numbering and notifications (Phase 2a). WS / MDR / TS, site receiving, withdrawals and local purchase come in Phase 2b.
+See `PROJECT_SCOPE.md`.
 
 ## Files
 
@@ -17,12 +19,21 @@ Everything is in **one folder, no subfolders**, so it can be uploaded to GitHub 
 | `app.css` | Charcoal + Gold theme, light and dark |
 | `app.js` | Sign-in → change password → warehouse code → main screens |
 | `lib.js` | Shared helpers (database client, dialogs, Excel) |
-| `page-*.js` | One file per screen: dashboard, items, requests, warehouses, users, audit |
+| `page-*.js` | One file per screen: dashboard, stock, rs, po, receiving, items, requests, warehouses, projects, numbering, opening, users, audit |
+| `lines.js` | Item lines editor (RS, PO and later WS/MDR/TS) and the item movement (stock card) window |
 | `supabase-2.45.4.js`, `xlsx-0.18.5.full.min.js` | Supabase and SheetJS libraries, kept here so the app works even where CDNs are blocked |
 | `logo.png` | Big Ben logo |
-| `001_…sql` to `004_…sql` | Database setup scripts, run in number order (already run on the IMBigbenSystem project) |
+| `001_…sql` to `005_…sql` | Database setup scripts, run in number order (already run on the IMBigbenSystem project) |
 | `PROJECT_SCOPE.md`, `process-flow.html` | Scope document, process flows |
 | `.nojekyll` | Empty file that tells GitHub Pages to serve the files as they are |
+
+## How stock works
+
+- Stock changes **only** through database functions (opening balance, receiving, and in Phase 2b releases and receipts). Nobody, not even an admin, can type a stock quantity directly.
+- Every receipt is a **FIFO cost layer**; issues use the oldest layers first. Every change is a line in the item's **movement** (stock card).
+- Nothing can be dated on or before a warehouse's **opening balance date**.
+- Receiving needs a **DR or SI number** and can't exceed the PO balance. Each delivery notifies the admins (Supervisor, IM Head) to check and verify.
+- A new RS notifies the warehousemen and CW staff of that warehouse.
 
 ## How security works
 
@@ -48,6 +59,7 @@ Only needed for a brand-new database. The dev project is already set up.
    2. `002_seed.sql` (warehouses, categories, units, Central Warehouse items)
    3. `003_warehouse_codes.sql` (official warehouse codes, two main warehouses)
    4. `004_grants.sql` (table access for signed-in users; needed on newer Supabase projects)
+   5. `005_stock.sql` (numbering, projects, FIFO stock, opening balances, RS, PO, receiving, notifications)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');
@@ -74,7 +86,7 @@ Codes are not case-sensitive when typed (`bbc-cwcons` works).
 | Code | Warehouse | Slip numbering |
 |---|---|---|
 | BBC-CWCons | BBC Central Warehouse – Construction (main) | CW-##### |
-| BBC-CWMaint | BBC Central Warehouse – Maintenance (main) | CW-##### |
+| BBC-CWMaint | BBC Central Warehouse – Maintenance (main) | CWM-##### (own series) |
 | BBB-RMCOPN | Batching Plant (RMC) – Operations | PS-RMCOPN-##### |
 | BBB-RMCWHSE | Batching Plant (RMC) – Warehouse | PS-RMCWHSE-##### |
 | BBB-RMPOPN | Raw Material Plant (RMP) – Operations | PS-RMPOPN-##### |
@@ -86,3 +98,5 @@ Codes are not case-sensitive when typed (`bbc-cwcons` works).
 | BBC-DTB | Daiichi Tanauan Batangas | PS-DTB-##### |
 | BBC-HV | Herco Valenzuela | PS-HV-##### |
 | BBC-CLMB3B | Calamba 3B | PS-CLMB3B-##### |
+| BBC-MBT | Mabalacat (code to confirm) | PS-MBT-##### |
+| BBC-URC | URC Pampanga (code to confirm) | PS-URC-##### |

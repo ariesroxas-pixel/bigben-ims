@@ -37,7 +37,7 @@ export async function render(el) {
   $("#exp").addEventListener("click", exportAll);
   $("#add")?.addEventListener("click", () => editItem(null));
   $("#imp")?.addEventListener("click", importDialog);
-  $("#req")?.addEventListener("click", () => import("./requests.js").then((m) => m.requestDialog()));
+  $("#req")?.addEventListener("click", () => import("./page-requests.js").then((m) => m.requestDialog()));
   await load();
 }
 

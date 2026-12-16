@@ -9,7 +9,7 @@ export const sb = window.supabase.createClient(CFG.url, CFG.key, {
 export const loginEmail = (u) => String(u || "").trim().toLowerCase() + "@users.bigben-ims.local";
 
 // What the signed-in person is working with right now.
-export const state = { user: null, profile: null, warehouse: null, warehouses: [], categories: [], units: [] };
+export const state = { user: null, profile: null, warehouse: null, warehouses: [], categories: [], units: [], projects: [] };
 
 export const ROLES = {
   admin: { label: "Admin", desc: "IM Head, Supervisor, Controller. Full access: users, warehouses, item master, approvals." },
@@ -130,3 +130,56 @@ export async function exportXlsx(filename, sheetName, rows) {
 
 // Text typed into a search box, made safe for a PostgREST "or" filter.
 export const searchTerm = (s) => String(s || "").replace(/[,()%*\\]/g, " ").trim();
+
+// ---------------------------------------------------------------- Phase 2 helpers
+// Today's date in the Philippines as YYYY-MM-DD (for date inputs).
+export const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+export const fmtDate = (d) => (d ? new Date(d + (String(d).length === 10 ? "T00:00:00" : "")).toLocaleDateString("en-PH", { year: "numeric", month: "short", day: "2-digit" }) : "");
+
+// Read every row of a query (Supabase returns at most 1000 at a time).
+export async function fetchAll(build, size = 1000) {
+  const out = [];
+  for (let from = 0; ; from += size) {
+    const { data, error } = await build().range(from, from + size - 1);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < size) return out;
+  }
+}
+
+// Status labels shared by RS, PO and documents.
+const STATUS = {
+  pending: ["Pending", "pill-warn"], partial: ["Partially served", "pill-gold"], served: ["Served", "pill-ok"],
+  cancelled: ["Cancelled", "pill-bad"], draft: ["Draft", ""], for_approval: ["For approval", "pill-warn"],
+  approved: ["Approved", "pill-gold"], posted: ["Posted", "pill-ok"], in_transit: ["In transit", "pill-warn"],
+  partially_received: ["Partially received", "pill-gold"], received: ["Received", "pill-ok"], rejected: ["Rejected", "pill-bad"],
+};
+export const statusPill = (s) => `<span class="pill ${STATUS[s]?.[1] || ""}">${esc(STATUS[s]?.[0] || s)}</span>`;
+
+export const projectName = (id) => state.projects.find((p) => p.id === id)?.name || "";
+export const projectOptions = (sel, { blank = "— none —" } = {}) =>
+  `<option value="">${esc(blank)}</option>` +
+  state.projects.filter((p) => p.is_active || p.id === sel).map((p) => `<option value="${p.id}" ${p.id === sel ? "selected" : ""}>${esc(p.name)} (${esc(p.code)})</option>`).join("");
+
+// Open a printable form in a new window (Receiving Report now; WS, MDR, TS later).
+export function printForm(title, bodyHtml) {
+  const w = window.open("", "_blank");
+  if (!w) return toast("Allow pop-ups for this site to print.", "bad");
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+    <style>
+      body{font:13px/1.4 Arial,sans-serif;color:#000;margin:24px}
+      .hd{display:flex;align-items:center;gap:14px;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px}
+      .hd img{height:42px}.hd h1{font-size:18px;margin:0}.hd small{display:block;color:#333}
+      .meta{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 16px;margin:0 0 12px}
+      .meta b{display:inline-block;min-width:90px}
+      table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:4px 6px;text-align:left}
+      th{background:#eee}.n{text-align:right}
+      .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin-top:40px}
+      .sign div{border-top:1px solid #000;padding-top:4px;text-align:center}
+      @media print{body{margin:10mm}}
+    </style></head><body>
+    <div class="hd"><img src="${new URL("logo.png", location.href)}" alt=""><div><h1>${esc(title)}</h1><small>${esc(window.IMS_CONFIG?.company || "Big Ben Group")} · Inventory Management System</small></div></div>
+    ${bodyHtml}
+    <script>window.onload=()=>{window.print()}<\/script></body></html>`);
+  w.document.close();
+}

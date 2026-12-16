@@ -142,3 +142,19 @@ dialog h2 { font-size: 20px; margin-bottom: 14px; }
   .shell { display: block; }
   body { background: #fff; }
 }
+
+/* ---------- Phase 2 ---------- */
+.lines table input { width: 100%; min-width: 70px; padding: 6px 8px; }
+.lines .addline { margin-top: 8px; }
+.bad-text { color: var(--bad); font-weight: 600; }
+.detail { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; margin: 0 0 14px; }
+.detail div small { display: block; color: var(--ink-3); font-size: 12px; }
+.detail div b { font-weight: 600; }
+.bell { position: relative; }
+.bell .badge { position: absolute; top: -6px; right: -6px; background: var(--bad); color: #fff; border-radius: 999px; font-size: 11px; padding: 0 6px; font-weight: 700; }
+.notif { display: block; padding: 10px 12px; border-bottom: 1px solid var(--line-2); text-decoration: none; color: inherit; }
+.notif.unread { background: rgba(212,167,44,.10); }
+.notif small { display: block; color: var(--ink-3); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: rgba(212,167,44,.08); }
+a.btn { text-decoration: none; }
