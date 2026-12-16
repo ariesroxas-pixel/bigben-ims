@@ -1,5 +1,5 @@
 // App start-up: sign-in → (change password) → Warehouse Code → main screens.
-import { sb, state, loginEmail, esc, $, $$, toast, errText, ROLES, isAdmin, canSeeAudit, canEdit, dialog, when } from "./lib.js";
+import { sb, state, loginEmail, esc, $, $$, toast, errText, ROLES, isAdmin, canSeeAudit, canEdit, dialog, when, isMainWh } from "./lib.js";
 import * as dashboard from "./page-dashboard.js";
 import * as items from "./page-items.js";
 import * as requests from "./page-requests.js";
@@ -37,14 +37,20 @@ const app = $("#app");
 const PAGES = [
   { id: "dashboard", label: "Dashboard", mod: dashboard, show: () => true },
   { id: "po", label: "Purchase Orders (PO)", mod: po, show: () => true },
-  { id: "receiving", label: "Receiving (RR)", mod: receiving, show: () => true },
+  { id: "rrnew", label: "Receive delivery", mod: { render: (el) => receiving.render(el, ["new"]) }, show: canEdit },
+  { id: "receiving", label: "Receiving reports", mod: receiving, show: () => true },
   { id: "special", label: "Special PO", mod: special, show: () => true },
-  { id: "sitercv", label: "Receive from Central", mod: sitercv, show: () => true },
-  { id: "lp", label: "Local purchase", mod: lp, show: () => true },
-  { id: "returns", label: "Return / Backload", mod: returns, show: () => true },
-  { id: "discrepancies", label: "Receiving discrepancies", mod: disc, show: () => true },
+  // project sites and plants only (the two Central Warehouses, Construction and Maintenance, don't use these)
+  { id: "sitercv", label: "Receive from Central", mod: sitercv, show: () => !isMainWh() },
+  { id: "lp", label: "Local purchase", mod: lp, show: () => !isMainWh() },
+  { id: "discrepancies", label: "Receiving discrepancies", mod: disc, show: () => !isMainWh() },
+  { id: "returns", label: "Return / Backload", mod: returns, show: () => !isMainWh() },
+  { id: "rsnew", label: "Encode requisition", mod: { render: (el) => rs.render(el, ["new"]) }, show: canEdit },
+  { id: "rsmon", label: "RS monitoring", mod: { render: (el) => rs.render(el, ["monitor"]) }, show: () => true },
+  { id: "rstrace", label: "Item tracing", mod: { render: (el) => rs.render(el, ["trace"]) }, show: () => true },
   { id: "rs", label: "Requisition Slips (RS)", mod: rs, show: () => true },
-  { id: "issue", label: "Issuing (WS / MDR / TS)", mod: issue, show: () => true },
+  { id: "issue", label: "Issue items", mod: issue, show: () => true },
+  { id: "slips", label: "Withdrawal slips", mod: { render: (el) => issue.renderSlips(el) }, show: () => true },
   { id: "adjustments", label: "Adjustments", mod: adjustments, show: () => true },
   { id: "damaged", label: "Damaged items", mod: damaged, show: () => true },
   { id: "dailycount", label: "Daily count", mod: dailycount, show: () => true },
@@ -67,9 +73,9 @@ const byId = (id) => PAGES.find((x) => x.id === id);
 const NAV = [
   { key: "dashboard", label: "Dashboard", icon: "dashboard", pages: ["dashboard"] },
   { group: "Transactions" },
-  { key: "receiving", label: "Receiving", icon: "receiving", pages: ["receiving", "sitercv", "lp", "returns", "discrepancies"] },
-  { key: "requisitions", label: "Requisitions", icon: "requisitions", pages: ["rs"] },
-  { key: "issuance", label: "Issuance", icon: "issuance", pages: ["issue"] },
+  { key: "receiving", label: "Receiving", icon: "receiving", pages: ["rrnew", "receiving", "sitercv", "lp", "discrepancies", "returns"] },
+  { key: "requisitions", label: "Requisitions", icon: "requisitions", pages: ["rsnew", "rsmon", "rstrace"] },
+  { key: "issuance", label: "Issuance", icon: "issuance", pages: ["issue", "slips"] },
   { key: "purchaseorders", label: "Purchase Orders", icon: "purchaseorders", pages: ["po", "special"] },
   { key: "adjustments", label: "Adjustments", icon: "adjustments", pages: ["adjustments", "damaged"] },
   { key: "dailycount", label: "Daily Count", icon: "dailycount", pages: ["dailycount"] },
@@ -313,7 +319,13 @@ async function openNotifications() {
 export async function refreshNav() {
   const nav = $("#nav");
   if (!nav) return;
-  const cur = (location.hash.replace(/^#\/?/, "").split("/")[0]) || "dashboard";
+  const [h0, h1] = location.hash.replace(/^#\/?/, "").split("/");
+  // which sidebar entry a screen belongs to: an opened slip -> Withdrawal slips, a new one -> Issue items, etc.
+  const h2 = location.hash.split("/")[3];
+  const cur = h0 === "issue" ? (h1 && h1 !== "new" ? "slips" : "issue")
+    : h0 === "receiving" ? (h1 === "new" ? "rrnew" : "receiving")
+    : h0 === "rs" ? (h1 === "new" || h2 === "edit" ? "rsnew" : h1 === "trace" ? "rstrace" : "rsmon")
+    : h0 || "dashboard";
   let pending = 0;
   if (isAdmin()) {
     const { count } = await sb.from("items").select("id", { count: "exact", head: true }).eq("status", "pending");
@@ -328,7 +340,7 @@ export async function refreshNav() {
     sb.from("documents").select("id", { count: "exact", head: true }).eq("to_warehouse_id", wid).eq("status", "in_transit"),
     waiting(["RET"]), waiting(["DSP"]),
   ]);
-  const badges = { requests: pending, issue: ap.count || 0, sitercv: tr.count || 0, returns: ret.count || 0, damaged: dsp.count || 0 };
+  const badges = { requests: pending, slips: ap.count || 0, sitercv: tr.count || 0, returns: ret.count || 0, damaged: dsp.count || 0 };
   const seen = (id) => byId(id)?.show();
   const badge = (n) => (n ? `<span class="badge">${n}</span>` : "");
   let html = "", group = "";

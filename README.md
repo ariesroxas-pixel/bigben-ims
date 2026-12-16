@@ -77,6 +77,7 @@ Only needed for a brand-new database. The dev project is already set up.
    20. `020_archive_damaged.sql` (Archive keeps a return or damaged tag live while some of its damaged items are not disposed yet)
    21. `021_return_split.sql` (one item of a slip can be returned on two lines, part Good and part Damaged)
    22. `022_damaged_fk.sql` (voiding a return or damaged tag also works after its disposal was voided or cancelled)
+   23. `023_issue_on_approval.sql` (approving a WS / MDR / TS also releases it: the items go out of stock at approval and the slip can be printed; Special PO slips keep their own release step)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');

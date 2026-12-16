@@ -3,9 +3,10 @@
 import { sb, state, esc, $, $$, qty, money, toast, errText, canEdit, today, fmtDate, exportXlsx, searchTerm, printForm, when, activeItems, fetchAll, catName, signBlock } from "./lib.js";
 import { notHere } from "./lines.js";
 import { projectOptions, projectName, statusPill } from "./lib.js";
-import { canVoid, canCorrect, voidNote, voidStamp, historyPanel, voidDialog, correctDialog, statusFilterHtml, applyStatusFilter, editMark } from "./edits.js";
+import { canVoid, canCorrect, voidNote, voidStamp, historyPanel, voidDialog, correctDialog, editMark } from "./edits.js";
+import { printReceivingLog } from "./print-forms.js";
 
-let view = { q: "", from: "", to: "", cat: "", st: "active" };
+let view = { q: "", from: "", to: "", cat: "", st: "" };
 const STATUSES = ["Accepted", "Partially Accepted", "Rejected"];
 
 export async function render(el, [id, poId] = []) {
@@ -13,21 +14,23 @@ export async function render(el, [id, poId] = []) {
   if (id) return detail(el, id);
   const w = state.warehouse;
   const cats = [...new Set(state.categories.filter((c) => !w.item_categories?.length || w.item_categories.includes(c.id)).map((c) => c.name))];
+  if (!view.from) view.from = monthAgo();
+  if (!view.to) view.to = today();
   el.innerHTML = `
-    <div class="page-head"><div><h1>Receiving</h1>
-      <p>Deliveries received in <b>${esc(w.code)}</b>. Every delivery is received against its PO and needs a DR / SI number.</p></div>
-      <div class="actions" style="margin:0">${canEdit() ? `<a class="btn btn-primary" href="#/receiving/new">Receive delivery</a>` : ""}</div></div>
+    <div class="page-head"><div><h1>Receiving</h1></div></div>
     <section class="panel">
+      <h2 style="margin:0 0 10px">Receiving reports</h2>
       <div class="toolbar" id="rrFilters">
-        <label>From<input id="from" type="date" value="${view.from}"></label>
-        <label>To<input id="to" type="date" value="${view.to}"></label>
+        <label>Date from<input id="from" type="date" value="${view.from}"></label>
+        <label>to<input id="to" type="date" value="${view.to}"></label>
+        <label>Status<select id="stf">${[["", "All"], ["Accepted", "Accepted"], ["Partially Accepted", "Partially accepted"], ["Rejected", "Rejected"], ["voided", "Voided"], ["edited", "With corrections"]]
+          .map(([k, l]) => `<option value="${k}" ${k === view.st ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Category<select id="cat"><option value="">All categories</option>${cats.map((c) => `<option ${c === view.cat ? "selected" : ""}>${esc(c)}</option>`).join("")}</select></label>
-        ${statusFilterHtml(view.st)}
         <label class="grow">Find<input id="q" type="search" placeholder="RR#, supplier, PO#, RS#, DR#, item, category, received by" value="${esc(view.q)}"></label>
-        <button class="btn" id="prl">Print list</button>
+        <button class="btn" id="prl">Print Receiving Log</button>
         <button class="btn" id="exp">Export to Excel</button>
       </div>
-      <p class="muted" id="rrCount"></p>
+      <p class="muted" id="rrCount" style="margin:0 0 6px"></p>
       <div id="list"><p class="muted">Loading…</p></div>
     </section>`;
   let t;
@@ -48,25 +51,28 @@ export async function render(el, [id, poId] = []) {
       "Unit price": Number(l.unit_cost), Amount: Number(l.amount), Remarks: l.remarks || "", "Received by": d.received_by || "", "Inspected by": d.inspected_by || "", "RR status": d.status === "voided" ? "Voided" : d.edit_count > 0 ? "Corrected" : "Posted" })));
   };
   $("#prl").onclick = async () => {
-    const rows = await lines();
-    if (!rows.length) return toast("No receiving reports in the list to print. Check the dates and filters.", "bad");
-    const total = rows.reduce((a, { l }) => a + Number(l.amount || 0), 0);
-    printForm(`Warehouse - Receiving${view.cat ? " - " + view.cat : ""}`, `<p>${esc(w.code)} · ${view.from ? fmtDate(view.from) : "Start"} to ${fmtDate(view.to || today())}${view.q ? ` · Find: ${esc(view.q)}` : ""}</p>
-      <table class="small"><thead><tr><th>RR no.</th><th>Date</th><th>PO no.</th><th>Supplier</th><th>Code</th><th>Description</th><th>Category</th><th>U/M</th><th class="n">Delivered</th><th>Status</th><th class="n">Accepted</th><th class="n">Unit price</th><th class="n">Amount</th></tr></thead>
-      <tbody>${rows.map(({ d, l }) => `<tr><td>${esc(d.doc_no)}</td><td>${fmtDate(d.doc_date)}</td><td>${esc(d.purchase_orders?.po_no || "")}</td><td>${esc(d.supplier || "")}</td>
-        <td>${esc(l.items.code)}</td><td>${esc(l.items.description)}</td><td>${esc(l.cat)}</td><td>${esc(l.items.uom)}</td><td class="n">${qty(l.qty_delivered ?? l.qty)}</td>
-        <td>${esc(l.receive_status || "Accepted")}</td><td class="n">${qty(l.qty)}</td><td class="n">${money(l.unit_cost)}</td><td class="n">${money(l.amount)}</td></tr>`).join("")}</tbody>
-      <tfoot><tr><th colspan="12" style="text-align:right">Total</th><th class="n">${money(total)}</th></tr></tfoot></table>${signBlock({ name: state.profile?.full_name })}`, { landscape: true });
+    const list = await load();
+    if (!list.length) return toast("No receiving reports in the list to print. Check the dates and filters.", "bad");
+    printReceivingLog([...list].reverse().map((d) => ({ ...d, po_no: d.purchase_orders?.po_no })), { category: view.cat, prepared: state.profile?.full_name || "" });
   };
   await load();
 }
+const monthAgo = () => { const [y, m, d] = today().split("-").map(Number); const x = new Date(Date.UTC(y, m - 2, Math.min(d, new Date(Date.UTC(y, m - 1, 0)).getUTCDate()))); return x.toISOString().slice(0, 10); };
+// RR status as in the CW app: from the receiving status of its lines
+export const rrState = (d) => {
+  if (d.status === "voided") return ["Voided", "pill-bad"];
+  const st = new Set(d.document_lines.map((l) => l.receive_status || "Accepted"));
+  if (st.size === 1 && st.has("Accepted")) return ["Accepted", "pill-ok"];
+  if (st.size === 1 && st.has("Rejected")) return ["Rejected", "pill-bad"];
+  return ["Partially Accepted", "pill-gold"];
+};
 
 // The RR list for the filters. Returns the RRs shown, each with its lines (only the chosen category's lines when one is chosen).
 async function load() {
   const w = state.warehouse;
-  const sel = "id,doc_no,doc_date,status,edit_count,dr_no,si_no,supplier,received_by,inspected_by,purchase_orders(po_no),requisitions(rs_no),document_lines(qty,qty_delivered,receive_status,unit_cost,amount,remarks,items(code,description,uom,category_id))";
+  const sel = "id,doc_no,doc_date,status,edit_count,void_reason,dr_no,si_no,supplier,plate_no,remarks,received_by,inspected_by,purchase_orders(po_no),requisitions(rs_no),document_lines(qty,qty_delivered,receive_status,unit_cost,amount,remarks,items(code,description,uom,category_id))";
   const q = () => { let x = sb.from("documents").select(sel).eq("warehouse_id", w.id).eq("doc_type", "RR").is("archived_at", null);
-    x = applyStatusFilter(x, view.st);
+    if (view.st === "voided") x = x.eq("status", "voided"); else if (view.st === "edited") x = x.gt("edit_count", 0);
     if (view.from) x = x.gte("doc_date", view.from); if (view.to) x = x.lte("doc_date", view.to);
     return x.order("doc_date", { ascending: false }).order("created_at", { ascending: false }); };
   let data, error;
@@ -76,20 +82,20 @@ async function load() {
   if (error) { box.innerHTML = `<p class="note note-bad">${esc(errText(error))}</p>`; return []; }
   const s = (searchTerm(view.q) || "").toLowerCase();
   let list = data.map((d) => ({ ...d, lines: d.document_lines.map((l) => ({ ...l, cat: catName(l.items.category_id) })) }));
+  if (["Accepted", "Partially Accepted", "Rejected"].includes(view.st)) list = list.filter((d) => rrState(d)[0] === view.st);
   if (s) list = list.filter((d) => [d.doc_no, d.supplier, d.dr_no, d.si_no, d.received_by, d.inspected_by, d.purchase_orders?.po_no, d.requisitions?.rs_no,
     ...d.lines.map((l) => `${l.items.code} ${l.items.description} ${l.cat}`)].some((v) => (v || "").toLowerCase().includes(s)));
   if (view.cat) list = list.filter((d) => d.lines.some((l) => l.cat === view.cat)).map((d) => ({ ...d, lines: d.lines.filter((l) => l.cat === view.cat) }));
-  const total = list.reduce((a, d) => a + d.lines.reduce((b, l) => b + Number(l.amount || 0), 0), 0);
-  $("#rrCount").textContent = list.length ? `${list.length} receiving report${list.length === 1 ? "" : "s"}${view.cat ? " · " + view.cat + " lines only" : ""} · ₱${money(total)}` : "";
-  if (!list.length) { box.innerHTML = `<p class="empty">${data.length || s ? "No receiving reports match the filters." : "No deliveries received yet."}</p>`; return []; }
-  box.innerHTML = `<div class="table-wrap"><table>
-    <thead><tr><th>RR no.</th><th>Date</th><th>RS no.</th><th>PO no.</th><th>Supplier</th><th>Category</th><th>DR / SI no.</th><th class="n">Lines</th><th class="n">Amount</th><th>Received by</th><th>Status</th></tr></thead>
-    <tbody>${list.map((r) => `<tr class="clickable" data-id="${r.id}"><td class="code">${esc(r.doc_no)}</td><td>${fmtDate(r.doc_date)}</td>
+  $("#rrCount").textContent = `${list.length} of ${data.length} slips${view.from ? " from " + fmtDate(view.from) : ""}${view.to ? " to " + fmtDate(view.to) : ""}`;
+  if (!list.length) { box.innerHTML = `<p class="empty">${data.length || s ? "No receiving reports match the filters." : "No deliveries received in these dates."}</p>`; return []; }
+  box.innerHTML = `<div class="table-wrap tall"><table>
+    <thead><tr><th>RR no.</th><th>Date</th><th>RS no.</th><th>PO no.</th><th>Supplier</th><th>Category</th><th class="n">Lines</th><th class="n">Amount</th><th>Status</th><th></th></tr></thead>
+    <tbody>${list.map((r) => { const [sl, sc] = rrState(r); return `<tr><td><span class="serial">${esc(r.doc_no)}</span></td><td>${fmtDate(r.doc_date)}</td>
       <td>${esc(r.requisitions?.rs_no || "")}</td><td>${esc(r.purchase_orders?.po_no || "")}</td><td>${esc(r.supplier || "")}</td>
       <td>${esc([...new Set(r.lines.map((l) => l.cat).filter(Boolean))].join(", "))}</td>
-      <td>${esc(r.dr_no || r.si_no || "")}</td><td class="n">${r.lines.length}</td><td class="n">${money(r.lines.reduce((b, l) => b + Number(l.amount || 0), 0))}</td>
-      <td>${esc(r.received_by || "")}</td><td>${r.status === "voided" ? statusPill("voided") : statusPill("posted")}${r.edit_count > 0 ? editMark({ edit_count: r.edit_count }) : ""}</td></tr>`).join("")}</tbody></table></div>`;
-  $$("tr[data-id]", box).forEach((tr) => (tr.onclick = () => (location.hash = "#/receiving/" + tr.dataset.id)));
+      <td class="n">${r.lines.length}</td><td class="n">₱${money(r.lines.reduce((b, l) => b + Number(l.amount || 0), 0))}</td>
+      <td><span class="pill ${sc}">${sl}</span>${r.edit_count > 0 ? editMark({ edit_count: r.edit_count }) : ""}</td>
+      <td style="text-align:right"><a class="btn btn-sm" href="#/receiving/${r.id}">View</a></td></tr>`; }).join("")}</tbody></table></div>`;
   return list;
 }
 
@@ -103,13 +109,13 @@ async function form(el, poId) {
   const bus = state.settings.businessUnits || ["BUILDERS", "CONSTRUCTION"];
   const { data: rrNo } = await sb.rpc("peek_doc_no", { p_wh: w.id, p_type: "RR" });
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="#/receiving">← Receiving</a></p><h1>Receive delivery</h1>
+    <div class="page-head"><div><h1>Receive delivery</h1>
       <p id="kindHint">Stock goes up by the <b>accepted</b> quantity only. The unit price becomes the item's latest cost.</p></div>
       <div style="text-align:right"><small class="muted">Receiving report no.</small><div class="rrno">${esc(rrNo || "")}</div></div></div>
     <section class="panel">
       <form id="f" autocomplete="off">
         <div class="grid4">
-          <label class="span2">PO type<select name="kind"><option value="stock">Stock PO (goes into stock)</option>
+          <label class="span2 ${startSpecial ? "" : "hidden"}">PO type<select name="kind"><option value="stock">Stock PO (goes into stock)</option>
             <option value="special">Special PO (held for a project, released on MDR / TS)</option></select></label>
           <label>Date received<input name="doc_date" type="date" required max="${today()}" value="${today()}"></label>
           <label>Requisition slip no.<input name="rs_no" placeholder="RS# (optional)"></label>
@@ -140,7 +146,7 @@ async function form(el, poId) {
         </table></div>
         <p class="muted" style="font-size:13px">Item missing from the list? Add it under <a href="#/items">Items</a> first.</p>
         <p class="note note-bad hidden" id="err"></p>
-        <div class="actions"><a class="btn" href="#/receiving">Cancel</a><button type="button" class="btn" id="clear">Clear form</button>
+        <div class="actions"><button type="button" class="btn" id="clear">Clear form</button>
           <button class="btn btn-primary" id="save">Save receiving report</button></div>
       </form>
     </section>`;
@@ -347,8 +353,8 @@ async function detail(el, id) {
     <tfoot><tr><td colspan="8" class="n"><b>Total</b></td><td class="n"><b>${money(total)}</b></td><td></td></tr></tfoot></table>`;
   const f = (label, v) => `<div><small>${label}</small><b>${v || "—"}</b></div>`;
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="#/receiving">← Receiving</a></p><h1>Receiving Report ${esc(d.doc_no)} ${d.status === "voided" ? statusPill("voided") : ""}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</h1></div>
-      <div class="actions" style="margin:0">${canCorrect(d) ? `<button class="btn" id="corr">Correct</button>` : ""}${canVoid(d) ? `<button class="btn btn-danger" id="void">Void</button>` : ""}<button class="btn btn-primary" id="print">Print RR</button></div></div>
+    <div class="page-head"><div><p><a href="#/receiving">← Receiving reports</a></p><h1>Receiving Report ${esc(d.doc_no)} ${d.status === "voided" ? statusPill("voided") : ""}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</h1></div>
+      <div class="actions" style="margin:0">${canCorrect(d) ? `<button class="btn" id="corr">Correct</button>` : ""}${canVoid(d) ? `<button class="btn btn-danger" id="void">Void</button>` : ""}<button class="btn" id="plog">Print receiving log</button><button class="btn btn-primary" id="print">Print RR</button></div></div>
     ${voidNote(d)}
     ${d.special ? `<p class="note note-warn"><b>Special PO.</b> These items are not in stock: they wait here until released to ${esc(projectName(d.project_id) || "the project")} on an MDR / TS.
       Released so far: ${lines.map((l) => `${esc(l.items.code)} ${qty(l.qty_released)} of ${qty(l.qty)}`).join(" · ")}. <a href="#/special/release">Release items</a></p>` : ""}
@@ -369,6 +375,7 @@ async function detail(el, id) {
   const again = () => detail(el, id);
   if ($("#void", el)) $("#void", el).onclick = () => voidDialog(d, again);
   if ($("#corr", el)) $("#corr", el).onclick = () => correctDialog(d, lines, again);
+  $("#plog").onclick = () => printReceivingLog([{ ...d, po_no: d.purchase_orders?.po_no, lines }], { heading: `${d.doc_no} · ${d.warehouses?.code || ""}`, prepared: d.received_by || "" });
   $("#print").onclick = () => printForm("Receiving Report " + d.doc_no, `${voidStamp(d)}
     <div class="meta">
       <div><b>RR no.:</b> ${esc(d.doc_no)}</div><div><b>Date received:</b> ${fmtDate(d.doc_date)}</div><div><b>Warehouse:</b> ${esc(d.warehouses.code)}</div>

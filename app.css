@@ -180,6 +180,8 @@ a.btn { text-decoration: none; }
 .grid4 .span2 { grid-column: span 2; }
 @media (max-width: 900px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } .grid4 .span2 { grid-column: auto; } }
+.serial { font: 700 13px ui-monospace, "Courier New", monospace; color: var(--bad); letter-spacing: .06em; white-space: nowrap; }
+.slip-frame { display: block; width: 100%; min-height: 560px; border: 1px solid var(--line); border-radius: 10px; background: #fff; margin-bottom: 4px; }
 .rrno { font: 700 26px/1.1 ui-monospace, "Courier New", monospace; color: var(--bad); letter-spacing: .08em; }
 #rows input, #rows select { min-height: 36px; padding: 6px 8px; }
 #rows input[readonly] { background: var(--panel-2); }

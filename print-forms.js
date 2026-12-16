@@ -133,3 +133,63 @@ export function printWs(d, lines) {
   const body = lines.length <= 11 ? `${one}<div class="cut"></div>${one}` : `${one}<div class="pb">${one}</div>`;
   printForm(`WS ${d.doc_no}`, `<style>${CSS}</style>${body}`, { bare: true });
 }
+
+// Receiving Log as on coded form F-IM-1.1 (CW layout): one row per item delivered, landscape, at least 12 rows.
+// docs: [{doc_date, supplier, dr_no, si_no, plate_no, received_by, inspected_by, remarks, status, void_reason, po_no,
+//         lines:[{qty_delivered, qty, receive_status, remarks, items:{uom, description}}]}]
+const RL_CSS = `
+  .rl{font:10.5px/1.25 Arial,Helvetica,sans-serif;color:#111}
+  .rl-head{display:flex;align-items:center;gap:26px}.rl-head img{height:44px}
+  .rl-title{flex:1;display:grid;text-align:center;line-height:1.2;margin-right:140px}.rl-title b{font-size:15px}.rl-title span{font-size:11px}
+  .rl-wh{font-weight:700;font-size:12.5px;margin:12px 0 6px}
+  .rl-table{width:100%;border-collapse:collapse;table-layout:fixed;border:1.5px solid #111}
+  .rl-table th{background:#E3ECF3;border:1px solid #111;font-weight:700;font-size:10.5px;padding:3px 4px;text-align:center;vertical-align:middle}
+  .rl-table th.rl-rem{font-weight:400;font-size:8.5px;line-height:1.2}
+  .rl-table td{border:1px solid #111;padding:3px 4px;height:24px;vertical-align:middle;overflow-wrap:anywhere;text-align:left}
+  .rl-table td.rl-tick{text-align:center;font-size:13px;font-weight:700}.rl-table td.n{text-align:right}
+  .rl-table tr.rl-void td{color:#777}.void-ink{color:#A01D13}
+  .rl-signs{display:grid;grid-template-columns:repeat(3,1fr);gap:60px;margin-top:34px}.rl-signs>div{text-align:center;font-size:11px}
+  .rl-line{border-bottom:1px solid #111;min-height:20px;font-weight:700;font-size:12.5px;padding-bottom:2px}
+  body{margin:8mm}`;
+export function receivingLogHtml(docs, { heading = "", category = "", prepared = "", minRows = 12 } = {}) {
+  const tick = (b) => (b ? "&#10003;" : "");
+  const md = (d) => (d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}/${d.slice(0, 4)}` : "");
+  const rows = [];
+  docs.forEach((d) => d.lines.forEach((l) => {
+    const st = l.receive_status || "Accepted", notes = [];
+    if (d.status === "voided") notes.push(`<b class="void-ink">VOIDED: ${esc(d.void_reason || "")}</b>`);
+    if (st === "Partially Accepted") notes.push(`Accepted ${qty(l.qty)} of ${qty(l.qty_delivered ?? l.qty)}`);
+    if (l.remarks) notes.push(esc(l.remarks));
+    if (d.remarks) notes.push(esc(d.remarks));
+    rows.push(`<tr${d.status === "voided" ? ' class="rl-void"' : ""}><td>${md(d.doc_date)}</td><td>${esc(l.items?.uom || "")}</td><td class="n">${qty(l.qty_delivered ?? l.qty)}</td>
+      <td>${esc(l.items?.description || "")}</td><td>${esc(d.supplier || "")}</td><td>${esc(d.dr_no || d.si_no || "")}</td><td>${esc(d.po_no || "")}</td><td>${esc(d.plate_no || "")}</td>
+      <td>${esc(d.received_by || "")}</td><td>${esc(d.inspected_by || "")}</td>
+      <td class="rl-tick">${tick(st === "Accepted")}</td><td class="rl-tick">${tick(st === "Rejected")}</td><td class="rl-tick">${tick(st === "Partially Accepted")}</td><td>${notes.join("; ")}</td></tr>`);
+  }));
+  for (let i = rows.length; i < minRows; i++) rows.push(`<tr>${"<td></td>".repeat(14)}</tr>`);
+  const s = state.settings;
+  return `<style>${RL_CSS}</style><article class="rl">
+    <header class="rl-head"><img src="${logo()}" alt="BIGBEN"><div class="rl-title"><b>Receiving Log</b><span>${esc(s.rrFormCode || "F-IM-1.1")}</span><span>${esc(s.rrFormRev || "Rev. 0 01/29/2024")}</span></div></header>
+    <p class="rl-wh">${esc(heading || `Warehouse - ${category || "All categories"}`)}</p>
+    <table class="rl-table">
+      <colgroup><col style="width:6.5%"><col style="width:3.8%"><col style="width:3.8%"><col style="width:14%"><col style="width:10.5%"><col style="width:8.5%"><col style="width:5.2%"><col style="width:6%">
+        <col style="width:7.3%"><col style="width:7%"><col style="width:5.6%"><col style="width:5.6%"><col style="width:6.4%"><col></colgroup>
+      <thead><tr><th colspan="10"></th><th colspan="3">Action Taken</th><th></th></tr>
+        <tr><th>DATE</th><th>Unit</th><th>Qty</th><th>Item</th><th>Supplier</th><th>DR#</th><th>PO#</th><th>Plate #</th><th>Received by</th><th>Inspected by</th>
+          <th>Accepted</th><th>Rejected</th><th>Partial Acceptance</th><th class="rl-rem">Remarks (e.g. Indicate Sample Reference No. from QC)</th></tr></thead>
+      <tbody>${rows.join("")}</tbody></table>
+    <div class="rl-signs">
+      <div><div class="rl-line">${esc(prepared)}</div><span>Warehouseman</span></div>
+      <div><div class="rl-line">${esc(s.notedBy || "")}</div><span>${esc(s.notedTitle || "IM Head")}</span></div>
+      <div><div class="rl-line"></div><span>Purchasing/Accounting Staff</span></div>
+    </div></article>`;
+}
+export function printReceivingLog(docs, opts = {}) {
+  printForm("Receiving Log", receivingLogHtml(docs, opts), { landscape: true, bare: true });
+}
+
+// One copy of a slip as a full page, for the on-screen preview (shown in a frame so its styles stay apart from the app's).
+export function slipPreviewHtml(d, lines) {
+  const body = d.doc_type === "MDR" ? mdrCopy(d, lines, "Original") : d.doc_type === "TS" ? tsCopy(d, lines) : wsCopy(d, lines);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${CSS}body{margin:14px;background:#fff}</style></head><body>${body}</body></html>`;
+}

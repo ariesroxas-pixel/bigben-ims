@@ -1,9 +1,9 @@
 // Issuing: Withdrawal Slip (WS), Material Delivery Receipt (MDR) and Transfer Slip (TS).
 // Prepare -> IM Head / Project Engineer / Plant GM approves -> warehouseman releases (stock out, FIFO) -> print (D19).
 import { sb, state, esc, $, $$, qty, money, toast, errText, confirmBox, canEdit, isAdmin, role, today, fmtDate, when,
-  projectName, projectOptions, exportXlsx, searchTerm, printForm, dialog } from "./lib.js";
+  projectName, projectOptions, exportXlsx, searchTerm, printForm, dialog, fetchAll } from "./lib.js";
 import { linesEditor } from "./lines.js";
-import { printMdr, printTs, printWs } from "./print-forms.js";
+import { printMdr, printTs, printWs, slipPreviewHtml } from "./print-forms.js";
 import { canVoid, canCorrect, voidNote, historyPanel, voidDialog, correctDialog, editMark } from "./edits.js";
 
 export const TYPES = { WS: "Withdrawal Slip", MDR: "Material Delivery Receipt", TS: "Transfer Slip" };
@@ -11,7 +11,7 @@ const LABEL = { for_approval: ["For approval", "pill-warn"], approved: ["Approve
   in_transit: ["In transit", "pill-warn"], received: ["Received", "pill-ok"], rejected: ["Rejected", "pill-bad"], cancelled: ["Cancelled", "pill-bad"], voided: ["Voided", "pill-bad"] };
 export const issuePill = (s) => `<span class="pill ${LABEL[s]?.[1] || ""}">${esc(LABEL[s]?.[0] || s)}</span>`;
 const canApprove = () => isAdmin() || (role() === "approver");
-let view = { q: "", status: "", type: "" };
+let view = { q: "", status: "", type: "", from: "", to: "" };
 
 export async function render(el, [id, sub, rsId] = []) {
   if (id === "new") return form(el, null, sub, rsId);
@@ -21,66 +21,131 @@ export async function render(el, [id, sub, rsId] = []) {
     return form(el, id);
   }
   if (id) return detail(el, id);
+  return issueItems(el);
+}
+
+// Issuance > Issue items: a new WS straight away (MDR / TS one click away), with the RS waiting for withdrawal below.
+async function issueItems(el) {
+  if (!canEdit()) { location.hash = "#/slips"; return; }
+  await form(el, null, "WS");
+  if (!el.isConnected) return;
+  const rsq = document.createElement("section");
+  rsq.className = "panel hidden"; rsq.id = "rsq"; rsq.style.marginTop = "16px";
+  el.appendChild(rsq);
+  pendingRs(rsq);
+}
+
+// Issuance > Withdrawal slips: every WS / MDR / TS of the warehouse (CW layout). View opens the slip as printed.
+const monthAgo = () => { const [y, m, d] = today().split("-").map(Number); return new Date(Date.UTC(y, m - 2, Math.min(d, new Date(Date.UTC(y, m - 1, 0)).getUTCDate()))).toISOString().slice(0, 10); };
+const hm12 = (t) => (t ? t.slice(0, 5) : "");
+export async function renderSlips(el) {
   const w = state.warehouse;
-  if (!view.status) view.status = canApprove() && !canEdit() ? "for_approval" : "open";
+  if (!view.status) view.status = canApprove() && !canEdit() ? "for_approval" : "all";
+  if (!view.from) view.from = monthAgo();
+  if (!view.to) view.to = today();
   el.innerHTML = `
-    <div class="page-head"><div><h1>Issuing (WS / MDR / TS)</h1>
-      <p>Slips issued by <b>${esc(w.code)}</b>. Each slip needs approval by the IM Head${w.type === "project_site" ? " or the Project Engineer" : w.type === "plant" ? " or the Plant General Manager" : ""} before it is released.</p></div>
-      <div class="actions" style="margin:0">${canEdit() ? `<a class="btn" href="#/issue/new/MDR">New MDR</a><a class="btn" href="#/issue/new/TS">New TS</a><a class="btn btn-primary" href="#/issue/new/WS">New WS</a>` : ""}</div></div>
-    <section class="panel hidden" id="rsq"></section>
+    <div class="page-head"><div><h1>Issuance</h1></div></div>
     <section class="panel">
+      <h2 style="margin:0 0 10px">Withdrawal slips</h2>
       <div class="toolbar">
-        <label class="grow">Find<input id="q" type="search" placeholder="Slip no., RS no., issued to" value="${esc(view.q)}"></label>
-        <label>Type<select id="type"><option value="">WS, MDR and TS</option>${Object.keys(TYPES).map((t) => `<option ${view.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label>Date from<input id="from" type="date" value="${view.from}"></label>
+        <label>to<input id="to" type="date" value="${view.to}"></label>
         <label>Status<select id="st">
-          <option value="open">Not yet released</option><option value="for_approval">For approval</option><option value="approved">Approved, to release</option>
-          <option value="in_transit">In transit</option><option value="done">Released / received</option><option value="rejected">Rejected</option>
-          <option value="cancelled">Cancelled</option><option value="voided">Voided</option><option value="edited">With corrections</option><option value="all">All</option></select></label>
+          <option value="all">All</option><option value="for_approval">For approval</option><option value="done">Released</option>
+          <option value="in_transit">In transit</option><option value="rejected">Rejected</option><option value="cancelled">Cancelled</option>
+          <option value="voided">Voided</option><option value="edited">With corrections</option></select></label>
+        <label>Type<select id="type"><option value="">WS, MDR and TS</option>${Object.keys(TYPES).map((t) => `<option ${view.type === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+        <label class="grow">Find<input id="q" type="search" placeholder="WS#, RS#, receiving warehouse, business unit, item, received by" value="${esc(view.q)}"></label>
         <button class="btn" id="exp">Export to Excel</button>
       </div>
+      <p class="muted" id="wsCount" style="margin:0 0 6px"></p>
       <div id="list"><p class="muted">Loading…</p></div>
     </section>`;
   $("#st").value = view.status;
-  pendingRs($("#rsq", el));
   let t;
   $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { view.q = e.target.value; load(); }, 300); });
   $("#st").addEventListener("change", (e) => { view.status = e.target.value; load(); });
   $("#type").addEventListener("change", (e) => { view.type = e.target.value; load(); });
+  $("#from").onchange = (e) => { view.from = e.target.value; load(); };
+  $("#to").onchange = (e) => { view.to = e.target.value; load(); };
   $("#exp").onclick = async () => {
-    const data = await query();
-    exportXlsx(`issuing-${w.code}.xlsx`, "Issuing", data.map((d) => ({ Type: d.doc_type, "Slip no.": d.doc_no, Date: d.doc_date,
-      "Issued to": d.to_wh?.code || d.issued_to, Project: projectName(d.project_id), Ref: d.ref_no ? `${d.ref_type}# ${d.ref_no}` : "",
-      Status: (LABEL[d.status]?.[0] || d.status) + (d.edit_count > 0 ? ` (corrected ${d.edit_count}x)` : ""), "Released by": d.released_by, "Received by": d.received_by })));
+    const { list } = await query();
+    const rows = [];
+    list.forEach((d) => d.document_lines.forEach((l) => rows.push({ Type: d.doc_type, "Slip no.": d.doc_no, Date: d.doc_date, Time: hm12(d.doc_time),
+      Ref: d.ref_no ? `${d.ref_type}# ${d.ref_no}` : "", "Receiving warehouse": d.to_wh ? `${d.to_wh.code} · ${d.to_wh.name}` : d.issued_to || "", "Business unit": d.business_unit || "",
+      Project: projectName(d.project_id), Code: l.items?.code, Description: l.items?.description, "U/M": l.items?.uom, Qty: Number(l.qty), "Unit cost": Number(l.unit_cost || 0), Amount: Number(l.amount || 0),
+      Remarks: l.remarks || "", Status: (LABEL[d.status]?.[0] || d.status) + (d.edit_count > 0 ? ` (corrected ${d.edit_count}x)` : ""), "Released by": d.released_by || "", "Received by": d.received_by || "" })));
+    exportXlsx(`withdrawal-slips-${w.code}-${view.from}-to-${view.to}.xlsx`, "Withdrawal slips", rows);
   };
   await load();
 }
 
 async function query() {
-  let q = sb.from("documents").select("id,doc_type,doc_no,doc_date,status,edit_count,issued_to,business_unit,special,project_id,ref_type,ref_no,released_by,received_by,posted_at,to_wh:warehouses!documents_to_warehouse_id_fkey(code)")
-    .eq("warehouse_id", state.warehouse.id).in("doc_type", ["WS", "MDR", "TS"]).is("archived_at", null).order("created_at", { ascending: false }).limit(500);
-  const st = { open: ["for_approval", "approved"], done: ["posted", "in_transit", "received"] }[view.status];
-  if (st) q = q.in("status", st); else if (view.status === "edited") q = q.gt("edit_count", 0); else if (view.status && view.status !== "all") q = q.eq("status", view.status);
-  if (view.type) q = q.eq("doc_type", view.type);
-  const s = searchTerm(view.q);
-  if (s) q = q.or(`doc_no.ilike.%${s}%,ref_no.ilike.%${s}%,issued_to.ilike.%${s}%`);
-  const { data, error } = await q;
-  if (error) throw error;
-  return data;
+  const build = () => {
+    let q = sb.from("documents").select("id,doc_type,doc_no,doc_date,doc_time,status,edit_count,issued_to,business_unit,special,project_id,ref_type,ref_no,released_by,received_by,posted_at,to_wh:warehouses!documents_to_warehouse_id_fkey(code,name),document_lines(qty,unit_cost,amount,remarks,items(code,description,uom))")
+      .eq("warehouse_id", state.warehouse.id).in("doc_type", ["WS", "MDR", "TS"]).is("archived_at", null).order("doc_date", { ascending: false }).order("created_at", { ascending: false });
+    const st = { done: ["posted", "in_transit", "received"] }[view.status];
+    if (st) q = q.in("status", st); else if (view.status === "edited") q = q.gt("edit_count", 0); else if (view.status && view.status !== "all") q = q.eq("status", view.status);
+    if (view.type) q = q.eq("doc_type", view.type);
+    // slips waiting for approval always show, whatever their date
+    if (view.status !== "for_approval") { if (view.from) q = q.gte("doc_date", view.from); if (view.to) q = q.lte("doc_date", view.to); }
+    return q;
+  };
+  const data = await fetchAll(build);
+  const s = searchTerm(view.q).toLowerCase();
+  const list = s ? data.filter((d) => [d.doc_no, d.ref_no, d.issued_to, d.business_unit, d.received_by, d.released_by, d.to_wh?.code, d.to_wh?.name,
+    ...d.document_lines.map((l) => `${l.items?.code} ${l.items?.description}`)].some((v) => String(v || "").toLowerCase().includes(s))) : data;
+  return { list, all: data.length };
 }
 
 async function load() {
   const box = $("#list");
-  let data;
-  try { data = await query(); } catch (e) { box.innerHTML = `<p class="note note-bad">${esc(errText(e))}</p>`; return; }
+  let r;
+  try { r = await query(); } catch (e) { if (box) box.innerHTML = `<p class="note note-bad">${esc(errText(e))}</p>`; return; }
   if (!$("#list")) return;
-  if (!data.length) { box.innerHTML = `<p class="empty">No slips here.</p>`; return; }
-  box.innerHTML = `<div class="table-wrap"><table>
-    <thead><tr><th>Slip no.</th><th>Date</th><th>Issued to</th><th>Project</th><th>Ref</th><th>Released by</th><th>Status</th></tr></thead>
-    <tbody>${data.map((d) => `<tr class="clickable" data-id="${d.id}">
-      <td><span class="muted">${d.doc_type}</span> <b class="code">${esc(d.doc_no)}</b>${d.special ? ` <span class="pill">Special PO</span>` : ""}</td><td>${fmtDate(d.doc_date)}</td>
-      <td>${d.to_wh ? `<b>${esc(d.to_wh.code)}</b>` : esc(d.issued_to || d.business_unit || "")}</td><td>${esc(projectName(d.project_id))}</td>
-      <td>${d.ref_no ? `${esc(d.ref_type)}# ${esc(d.ref_no)}` : ""}</td><td>${esc(d.released_by || "")}</td><td>${issuePill(d.status)}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</td></tr>`).join("")}</tbody></table></div>`;
-  $$("tr[data-id]", box).forEach((tr) => (tr.onclick = () => (location.hash = "#/issue/" + tr.dataset.id)));
+  const { list, all } = r;
+  $("#wsCount").textContent = `${list.length} of ${all} slips from ${fmtDate(view.from)} to ${fmtDate(view.to)}`;
+  if (!list.length) { box.innerHTML = `<p class="empty">No slips for these filters.</p>`; return; }
+  const out = ["posted", "in_transit", "received", "voided"];
+  box.innerHTML = `<div class="table-wrap tall"><table>
+    <thead><tr><th>${view.type || "WS"} no.</th><th>Date</th><th>Ref</th><th>Receiving warehouse</th><th class="n">Items</th><th class="n">Amount</th><th>Released by</th><th></th></tr></thead>
+    <tbody>${list.map((d) => `<tr>
+      <td>${d.doc_type !== "WS" ? `<span class="muted">${d.doc_type}</span> ` : ""}<span class="serial">${esc(d.doc_no)}</span>${d.special ? ` <span class="pill">Special PO</span>` : ""}
+        ${d.status !== "posted" ? `<br>${issuePill(d.status)}` : ""}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</td>
+      <td style="white-space:nowrap">${fmtDate(d.doc_date)} ${hm12(d.doc_time)}</td>
+      <td style="white-space:nowrap">${d.ref_no ? `${esc(d.ref_type)}# ${esc(d.ref_no)}` : ""}</td>
+      <td>${d.to_wh ? `${esc(d.to_wh.code)} · ${esc(d.to_wh.name)}` : esc(d.issued_to || "")}${d.business_unit ? `<br><b>${esc(d.business_unit)}</b>` : ""}</td>
+      <td class="n">${d.document_lines.length}</td><td class="n">${out.includes(d.status) ? "₱" + money(d.document_lines.reduce((a, l) => a + Number(l.amount || 0), 0)) : ""}</td>
+      <td>${esc(d.released_by || "")}</td>
+      <td style="text-align:right"><button class="btn btn-sm" data-view="${d.id}" data-out="${out.includes(d.status) ? 1 : ""}">View</button></td></tr>`).join("")}</tbody></table></div>`;
+  $$("[data-view]", box).forEach((b) => (b.onclick = () => (b.dataset.out ? slipModal(b.dataset.view, load) : (location.hash = "#/issue/" + b.dataset.view))));
+}
+
+// The released slip as printed, with Void / Edit (correct) / Close / Print (CW "View").
+async function loadSlip(id) {
+  const [{ data: d, error }, { data: lines }] = await Promise.all([
+    sb.from("documents").select("*,wh:warehouses!documents_warehouse_id_fkey(code,name),to_wh:warehouses!documents_to_warehouse_id_fkey(code,name),appr:profiles!documents_approved_by_fkey(full_name),poster:profiles!documents_posted_by_fkey(full_name)").eq("id", id).maybeSingle(),
+    sb.from("document_lines").select("id,qty,unit_cost,amount,qty_received,remarks,receive_remarks,src_line_id,rs_line_id,items(id,code,description,uom)").eq("doc_id", id).order("sort"),
+  ]);
+  if (error || !d) throw new Error(error ? errText(error) : "Slip not found.");
+  return { d, lines: lines || [] };
+}
+export async function slipModal(id, onChange) {
+  let s;
+  try { s = await loadSlip(id); } catch (e) { return toast(e.message, "bad"); }
+  const { d, lines } = s;
+  const name = { WS: "withdrawal slip", MDR: "MDR", TS: "transfer slip" }[d.doc_type];
+  const dl = dialog(`<iframe class="slip-frame" title="${esc(d.doc_type)} ${esc(d.doc_no)}"></iframe>
+    <div class="actions" style="justify-content:space-between">
+      <div>${canVoid(d) ? `<button class="btn btn-danger" id="mVoid">Void this ${name}</button> ` : ""}${canCorrect(d) ? `<button class="btn" id="mEdit">Edit</button> ` : ""}<a class="btn" href="#/issue/${d.id}" data-close>Details</a></div>
+      <div><button class="btn" data-close>Close</button> <button class="btn btn-primary" id="mPrint">Print ${name}</button></div></div>`, { wide: true });
+  const fr = $(".slip-frame", dl);
+  fr.srcdoc = slipPreviewHtml(d, lines);
+  fr.onload = () => { try { fr.style.height = fr.contentDocument.documentElement.scrollHeight + 4 + "px"; } catch { /* sized by CSS */ } };
+  const again = () => { dl.close(); onChange?.(); };
+  $("#mPrint", dl).onclick = () => (d.doc_type === "MDR" ? printMdr(d, lines) : d.doc_type === "TS" ? printTs(d, lines) : printWs(d, lines));
+  $("#mVoid", dl)?.addEventListener("click", () => { dl.close(); voidDialog(d, () => onChange?.()); });
+  $("#mEdit", dl)?.addEventListener("click", () => { dl.close(); correctDialog(d, lines, () => onChange?.()); });
 }
 
 // ---------------------------------------------------------------- prepare / edit
@@ -122,56 +187,54 @@ async function form(el, id, type = "WS", rsId = null) {
   const [{ data: whs }, rsList] = await Promise.all([
     sb.from("warehouses").select("id,code,name").eq("is_active", true).neq("id", w.id).order("sort").order("code"),
     openRs(id || null)]);
-  if (d?.ref_type === "RS" && d.ref_no && !rsList.some((r) => r.rs_no.toUpperCase() === d.ref_no.toUpperCase()))
-    rsList.unshift({ id: "", rs_no: d.ref_no, project_id: d.project_id, rs_date: null, lines: [], keep: true });
-  const back = id ? "#/issue/" + id : "#/issue";
+  const whLabel = (x) => `${x.code} · ${x.name}`;
+  const toWh = (whs || []).find((x) => x.id === d?.to_warehouse_id);
+  const bus = [...new Set([...(state.settings.businessUnits || []), ...state.projects.map((p) => p.name)])];
+  const back = id ? "#/issue/" + id : "#/slips";
+  const kinds = id ? "" : `<nav class="tabs">${Object.keys(TYPES).map((t) => `<a href="#/issue/new/${t}" class="${t === type ? "on" : ""}">${TYPES[t]} (${t})</a>`).join("")}</nav>`;
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="${back}">← ${id ? "Back to slip" : "Issuing"}</a></p>
-      <h1>${id ? "Edit " + type + " " + esc(d.doc_no) : "New " + TYPES[type]}</h1>
-      <p>${type === "MDR" ? "MDR releases Special PO items to the project." : type === "TS" ? "TS transfers tools." : "WS issues warehouse stock."}
-        Quantities can't exceed what's on hand. The slip goes to the approver when you save; stock goes out only when it is released.</p></div>
-      <div style="text-align:right"><small class="muted">${esc(type)} no.${id ? "" : " (assigned on save)"}</small><div class="rrno">${esc(next || "")}</div></div></div>
+    <div class="page-head"><div><h1>Issuance</h1></div></div>${kinds}
     <section class="panel">
+      <div class="page-head" style="margin-bottom:6px"><div>${id ? `<p><a href="${back}">← Back to slip</a></p>` : ""}
+        <h2 style="margin:0">${id ? "Edit " + type + " " + esc(d.doc_no) : type === "WS" ? "Issue items" : "New " + TYPES[type]}</h2>
+        <p class="muted" style="margin:4px 0 0">${id ? "" : `The ${TYPES[type].toLowerCase()} number is assigned when you save. `}Quantities can't exceed what's on hand.</p>
+        <p class="muted" style="margin:2px 0 0;font-size:13px">Saved slips go to the IM Head / approver. Once approved, the items go out of stock and the slip can be printed.</p></div>
+        <div style="text-align:right"><small class="muted">${esc(TYPES[type])} no.</small><div class="rrno">${esc(next || "")}</div></div></div>
       <form id="f" autocomplete="off">
         <div class="grid4">
-          <label>Date *<input name="doc_date" type="date" required value="${esc(d?.doc_date || today())}"></label>
-          <label>Ref type<select name="ref_type"><option value="RS">RS no.</option><option value="JO">JO no.</option></select></label>
-          <label>Ref no. <small class="muted" id="refHint"></small>
-            <select name="rs_pick"><option value="">— choose an RS (${rsList.filter((r) => !r.keep).length} waiting) —</option>
-              ${rsList.map((r) => `<option value="${esc(r.rs_no)}">${esc(r.keep ? "RS " + r.rs_no : rsLabel(r))}</option>`).join("")}</select>
-            <input name="ref_no" class="hidden" value="${esc(d?.ref_no)}" placeholder="JO no."></label>
-          <label>Project (charged to)<select name="project_id">${projectOptions(d?.project_id)}</select></label>
-          <label class="span2">Send to warehouse<select name="to_warehouse_id" title="The warehouse receives it with the ${esc(type)}#"><option value="">— not a warehouse (issued to a department / person) —</option>
-            ${(whs || []).map((x) => `<option value="${x.id}" ${x.id === d?.to_warehouse_id ? "selected" : ""}>${esc(x.code)} · ${esc(x.name)}</option>`).join("")}</select></label>
-          <label class="span2">Or receiving warehouse / department <small class="muted">from the list, or type a new one</small>
-            <span style="display:flex;gap:6px"><input name="issued_to" list="destList" value="${esc(d?.issued_to)}" placeholder="e.g. Batching Plant mechanic" style="flex:1">
-            <button type="button" class="btn btn-sm" id="addDest" title="Add to the list">Add to list</button></span>
-            <datalist id="destList">${(state.settings.destinations || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+          <label>Date *<input name="doc_date" type="date" required max="${today()}" value="${esc(d?.doc_date || today())}"></label>
           <label>Time<input name="doc_time" type="time" value="${esc((d?.doc_time || "").slice(0, 5) || new Date(Date.now() + 8 * 3600e3).toISOString().slice(11, 16))}"></label>
-          <label>Business unit<select name="business_unit"><option value="">—</option>${(state.settings.businessUnits || []).map((b) => `<option ${b === d?.business_unit ? "selected" : ""}>${esc(b)}</option>`).join("")}</select></label>
-          <label>Approved by (on the slip)<input name="approved_name" value="${esc(d?.approved_name ?? state.settings.notedBy ?? "")}"></label>
-          <label>Plate #<input name="plate_no" value="${esc(d?.plate_no)}" placeholder="If delivered by vehicle"></label>
-          <label>Released by<input name="released_by" value="${esc(d?.released_by || state.profile.full_name)}"></label>
+          <label class="span2">Issuing warehouse<input value="${esc(w.name)}" readonly></label>
+          <label class="span2">Receiving warehouse / department * <small class="muted">who needs the items · <button type="button" class="linkbtn" id="addDest" title="Add what you typed to the list">add to list</button></small>
+            <input name="issued_to" list="destList" value="${esc(toWh ? whLabel(toWh) : d?.issued_to || "")}" placeholder="Type or pick from the list">
+            <datalist id="destList">${(whs || []).map((x) => `<option value="${esc(whLabel(x))}">Warehouse: stock goes in transit to it</option>`).join("")}${(state.settings.destinations || []).map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label>
+          <label class="span2">Business unit / project site <small class="muted">for reporting</small>
+            <input name="business_unit" list="buList" value="${esc(d?.business_unit || "")}" placeholder="Type or pick from the list">
+            <datalist id="buList">${bus.map((b) => `<option value="${esc(b)}">`).join("")}</datalist></label>
+          <label>Ref type<select name="ref_type"><option value="RS">RS no.</option><option value="JO">JO no.</option></select></label>
+          <label>Ref no. <small class="muted" id="refHint"></small><input name="ref_no" list="rsNos" value="${esc(d?.ref_no || "")}" placeholder="Type the RS no.">
+            <datalist id="rsNos">${rsList.map((r) => `<option value="${esc(r.rs_no)}">${esc(projectName(r.project_id) || r.delivery_location || "")} · ${r.lines.filter((l) => Number(l.available) > 0).length} item(s) to withdraw</option>`).join("")}</datalist></label>
+          <label>Plate number<input name="plate_no" value="${esc(d?.plate_no)}" placeholder="If delivered by vehicle"></label>
+          <label>Released by<input name="released_by" value="${esc(d?.released_by || state.profile.full_name)}"><small class="muted">Signed-in user; type to change</small></label>
           <label>Delivered by<input name="delivered_by" value="${esc(d?.delivered_by)}"></label>
           <label>Received by<input name="received_by" value="${esc(d?.received_by)}"></label>
+          <label>Approved by<input name="approved_name" value="${esc(d?.approved_name ?? state.settings.notedBy ?? "")}"></label>
+          <label>Project (charged to)<select name="project_id">${projectOptions(d?.project_id)}</select></label>
           <label class="span2" style="grid-column:1/-1">Remarks<input name="remarks" value="${esc(d?.remarks)}"></label>
         </div>
         <p class="note hidden" id="rsnote"></p>
         <div id="lines" style="margin-top:12px"></div>
         <p class="note note-bad hidden" id="err"></p>
-        <div class="actions"><a class="btn" href="${back}">Cancel</a><button class="btn btn-primary">${id ? "Save and send for approval" : "Save and send for approval"}</button></div>
+        <div class="actions">${id ? `<a class="btn" href="${back}">Cancel</a>` : `<button type="button" class="btn" id="clear">Clear form</button>`}
+          <button class="btn btn-primary">Save and send for approval</button></div>
       </form>
     </section>`;
   const f = $("#f", el), note = $("#rsnote", el);
   f.ref_type.value = d?.ref_type || "RS";
-  const syncRef = () => {
-    const rsMode = f.ref_type.value === "RS";
-    f.rs_pick.classList.toggle("hidden", !rsMode); f.ref_no.classList.toggle("hidden", rsMode);
-    if (rsMode) f.rs_pick.value = f.ref_no.value && [...f.rs_pick.options].some((o) => o.value.toUpperCase() === f.ref_no.value.toUpperCase())
-      ? [...f.rs_pick.options].find((o) => o.value.toUpperCase() === f.ref_no.value.toUpperCase()).value : "";
-  };
+  const syncRef = () => { f.ref_no.placeholder = f.ref_type.value === "RS" ? "Type the RS no." : "JO no. (optional)"; f.ref_no.setAttribute("list", f.ref_type.value === "RS" ? "rsNos" : ""); };
   if (!id && rsId) { const r = rsList.find((x) => x.id === rsId); if (r) f.ref_no.value = r.rs_no; }
   syncRef();
+  $("#clear", el)?.addEventListener("click", () => form(el, null, type));
   let ed;
   const mount = (ls) => {
     $("#lines", el).innerHTML = "";
@@ -179,66 +242,75 @@ async function form(el, id, type = "WS", rsId = null) {
     $("#lines", el).appendChild(ed.el);
   };
   mount(lines.map((l) => ({ item: l.items, qty: l.qty, remarks: l.remarks, extra: { rs_line_id: l.rs_line_id } })));
-  f.to_warehouse_id.addEventListener("change", () => { if (f.to_warehouse_id.value) f.issued_to.value = ""; });
-  f.issued_to.addEventListener("input", () => { if (f.issued_to.value) f.to_warehouse_id.value = ""; });
   $("#addDest", el).onclick = async () => {
     const v = f.issued_to.value.trim();
     if (!v) return toast("Type the warehouse / department first.", "bad");
+    if ((whs || []).some((x) => whLabel(x) === v)) return toast("That is a warehouse; it is already in the list.");
     const { data: list, error } = await sb.rpc("add_destination", { p_name: v });
     if (error) return toast(errText(error), "bad");
     state.settings.destinations = list;
-    $("#destList", el).innerHTML = list.map((x) => `<option value="${esc(x)}">`).join("");
+    $("#destList", el).innerHTML = (whs || []).map((x) => `<option value="${esc(whLabel(x))}">`).join("") + list.map((x) => `<option value="${esc(x)}">`).join("");
     f.issued_to.value = v.toUpperCase().replace(/\s+/g, " ");
     toast(`${f.issued_to.value} is in the list.`);
   };
 
   const firstRef = (d?.ref_no || "").toUpperCase();
+  let loaded = "";
   async function loadRs() {
-    note.className = "note hidden";
     const v = f.ref_no.value.trim();
-    if (f.ref_type.value === "RS" && !v) { if (!id) mount([]); return; }
-    if (f.ref_type.value !== "RS" || !v) return;
+    if (f.ref_type.value !== "RS") { note.className = "note hidden"; return; }
+    if (v.toUpperCase() === loaded) return;
+    loaded = v.toUpperCase();
+    note.className = "note hidden";
+    if (!v) { if (!id) mount([]); return; }
     const { data: r } = await sb.from("requisitions").select("id,rs_no,project_id,delivery_location,picked_up_by,requested_by,is_cancelled").eq("warehouse_id", w.id).ilike("rs_no", v).maybeSingle();
-    if (!el.isConnected) return;
-    if (!r || r.is_cancelled) { note.textContent = `RS ${v} is not encoded in ${w.code}${r ? " (cancelled)" : ""}.`; note.className = "note note-bad"; return; }
+    if (!el.isConnected || f.ref_no.value.trim().toUpperCase() !== loaded) return;
+    if (!r || r.is_cancelled) { note.textContent = `RS ${v} is not encoded in ${w.code}${r ? " (cancelled)" : ""}. Encode it under Requisitions first, or choose JO for a manual release.`; note.className = "note note-bad"; return; }
     f.ref_no.value = r.rs_no;
     if (r.project_id) f.project_id.value = r.project_id;
+    if (!f.business_unit.value && r.project_id) f.business_unit.value = projectName(r.project_id);
     if (!f.received_by.value && r.picked_up_by) f.received_by.value = r.picked_up_by;
-    if (!f.to_warehouse_id.value && !f.issued_to.value && r.delivery_location) {
+    if (!f.issued_to.value && r.delivery_location) {
       const m = (whs || []).find((x) => x.code.toUpperCase() === r.delivery_location.toUpperCase() || x.name.toUpperCase() === r.delivery_location.toUpperCase());
-      if (m) f.to_warehouse_id.value = m.id; else f.issued_to.value = r.delivery_location;
+      f.issued_to.value = m ? whLabel(m) : r.delivery_location;
     }
     if (id && r.rs_no.toUpperCase() === firstRef) { note.textContent = `Linked to RS ${r.rs_no}.`; note.className = "note note-ok"; return; }
-    const avail = Object.fromEntries((rsList.find((x) => x.id === r.id)?.lines || []).map((l) => [l.id, Number(l.available)]));
+    const fresh = await openRs(id || null);
+    const avail = Object.fromEntries((fresh.find((x) => x.id === r.id)?.lines || []).map((l) => [l.id, Number(l.available)]));
     const { data: ls } = await sb.from("rs_lines").select("id,qty,qty_served,items(id,code,description,uom)").eq("rs_id", r.id).order("sort");
     if (!el.isConnected) return;
     const open = (ls || []).filter((l) => (avail[l.id] ?? 0) > 0);
     mount(open.map((l) => ({ item: l.items, qty: avail[l.id],
       extra: { rs_line_id: l.id, max: avail[l.id], hint: `RS balance ${qty(avail[l.id])}` } })));
     const onSlips = (ls || []).some((l) => Number(l.qty) - Number(l.qty_served) > (avail[l.id] ?? 0));
-    note.textContent = open.length ? `${open.length} item(s) of RS ${r.rs_no} are loaded with the quantity still to withdraw${onSlips ? " (quantities already on other slips waiting for approval or release are left out)" : ""}. Lower a quantity to serve part of it, or remove a line to leave it pending.`
-      : `Nothing left to withdraw on RS ${r.rs_no}: it is served or already on other slips.`;
+    note.innerHTML = open.length ? `<b>RS ${esc(r.rs_no)}</b>${r.requested_by ? ` · requested by ${esc(r.requested_by)}` : ""}${r.delivery_location ? ` · deliver to ${esc(r.delivery_location)}` : ""}: ${open.length} item(s) loaded with the quantity still to withdraw${onSlips ? " (quantities already on other slips waiting for approval are left out)" : ""}. Lower a quantity to serve part of it, or remove a line to leave it pending.`
+      : `Nothing left to withdraw on RS ${esc(r.rs_no)}: it is served or already on other slips.`;
     note.className = open.length ? "note note-ok" : "note note-bad";
   }
+  // the RS loads as soon as a full RS no. is typed (or picked), or when leaving the field
+  let rt;
+  f.ref_no.addEventListener("input", () => { clearTimeout(rt); const v = f.ref_no.value.trim().toUpperCase(); if (rsList.some((r) => r.rs_no.toUpperCase() === v)) loadRs(); else rt = setTimeout(loadRs, 900); });
   f.ref_no.addEventListener("change", loadRs);
-  f.rs_pick.addEventListener("change", () => { f.ref_no.value = f.rs_pick.value; loadRs(); });
-  f.ref_type.addEventListener("change", () => { f.ref_no.value = ""; syncRef(); loadRs(); });
-  if (!id && f.ref_no.value) loadRs();
+  f.ref_type.addEventListener("change", () => { f.ref_no.value = ""; loaded = ""; syncRef(); note.className = "note hidden"; if (!id) mount([]); });
+  if (!id && f.ref_no.value) loadRs(); else loaded = (f.ref_no.value || "").toUpperCase();
 
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = $("#err", el);
     err.classList.add("hidden");
     const fail = (m) => { err.textContent = m; err.classList.remove("hidden"); };
-    if (!f.to_warehouse_id.value && !f.issued_to.value.trim()) return fail("Choose the warehouse it is sent to, or type the department / person it is issued to.");
+    const dest = f.issued_to.value.trim();
+    if (!dest) return fail("Type or pick the receiving warehouse / department.");
+    const wh = (whs || []).find((x) => whLabel(x).toUpperCase() === dest.toUpperCase() || x.code.toUpperCase() === dest.toUpperCase());
+    if (f.ref_type.value === "RS" && !f.ref_no.value.trim()) return fail("Type the RS no., or choose JO for a release without an RS.");
     let ls;
     try { ls = await ed.get(); } catch (x) { return fail(x.message); }
     const btn = f.querySelector(".btn-primary"); btn.disabled = true;
     const { data, error } = await sb.rpc("save_issue", { p: { id: id || null, doc_type: type, warehouse_id: w.id, doc_date: f.doc_date.value,
-      to_warehouse_id: f.to_warehouse_id.value || null, issued_to: f.issued_to.value, project_id: f.project_id.value || null,
-      ref_type: f.ref_type.value, ref_no: f.ref_no.value, plate_no: f.plate_no.value, released_by: f.released_by.value,
+      to_warehouse_id: wh ? wh.id : null, issued_to: wh ? "" : dest, project_id: f.project_id.value || null,
+      ref_type: f.ref_type.value, ref_no: f.ref_no.value.trim(), plate_no: f.plate_no.value, released_by: f.released_by.value,
       delivered_by: f.delivered_by.value, received_by: f.received_by.value, remarks: f.remarks.value,
-      doc_time: f.doc_time.value || null, business_unit: f.business_unit.value || null, approved_name: f.approved_name.value, lines: ls } });
+      doc_time: f.doc_time.value || null, business_unit: f.business_unit.value.trim() || null, approved_name: f.approved_name.value, lines: ls } });
     btn.disabled = false;
     if (error) return fail(errText(error));
     toast(`${type} saved and sent for approval.`);
@@ -265,7 +337,7 @@ async function detail(el, id) {
   const recv = d.status === "received";
   const total = lines.reduce((a, l) => a + Number(l.amount || 0), 0);
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="#/issue">← Issuing</a></p><h1>${d.doc_type} ${esc(d.doc_no)} ${issuePill(d.status)}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</h1>
+    <div class="page-head"><div><p><a href="#/slips">← Withdrawal slips</a></p><h1>${d.doc_type} ${esc(d.doc_no)} ${issuePill(d.status)}${d.edit_count > 0 ? editMark({ edit_count: d.edit_count }) : ""}</h1>
       <p>${esc(TYPES[d.doc_type])}${d.special ? " releasing <b>Special PO items</b>" : ""} from <b>${esc(d.wh.code)}</b> to <b>${esc(d.to_wh?.code || d.issued_to || d.business_unit || "")}</b></p></div>
       <div class="actions" style="margin:0">
         ${mine && canEdit() && ["for_approval", "approved", "rejected"].includes(d.status) ? `<button class="btn" id="cancel">Cancel slip</button>` : ""}
@@ -311,7 +383,15 @@ async function detail(el, id) {
   $("#void")?.addEventListener("click", () => voidDialog(d, () => detail(el, id)));
   $("#corr")?.addEventListener("click", () => correctDialog(d, lines, () => detail(el, id)));
   const act = async (fn, okMsg) => { const { error: e2 } = await fn(); if (e2) return toast(errText(e2), "bad"); toast(okMsg); detail(el, id); };
-  $("#approve")?.addEventListener("click", () => act(() => sb.rpc("decide_issue", { p_id: id, p_approve: true }), `${d.doc_type} approved. The warehouse can release it now.`));
+  $("#approve")?.addEventListener("click", async () => {
+    if (!d.special && !(await confirmBox(`Approve ${d.doc_type} ${d.doc_no}?`, `The items go out of ${d.wh.code}'s stock now${d.to_wh ? ` and are in transit to ${d.to_wh.code}` : ""}, and the slip can be printed.`, "Approve"))) return;
+    const { error: e2 } = await sb.rpc("decide_issue", { p_id: id, p_approve: true });
+    if (e2) return toast(errText(e2), "bad");
+    toast(d.special ? `${d.doc_type} approved. The warehouse can release it now.` : `${d.doc_type} ${d.doc_no} approved and released.`);
+    if (d.special) return detail(el, id);
+    await detail(el, id);
+    slipModal(id, () => detail(el, id));
+  });
   $("#reject")?.addEventListener("click", () => {
     const dd = dialog(`<h2>Reject ${d.doc_type} ${esc(d.doc_no)}</h2><form id="rf" class="grid"><label class="span2">Reason *<input name="why" required></label>
       <div class="actions span2"><button type="button" class="btn" data-close>Cancel</button><button class="btn btn-danger">Reject</button></div></form>`);

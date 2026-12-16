@@ -53,9 +53,9 @@ export async function render(el) {
     $("#kpis", el).innerHTML = `
       <a class="stat" href="#/stock"><span>Stock on hand</span><b>${peso(it.reduce((a, i) => a + i.value, 0))}</b><small class="muted">${it.length.toLocaleString("en-PH")} items ${dash.cat ? "in " + esc(dash.cat) : "tracked"}</small></a>
       <a class="stat" href="#/receiving"><span>Received</span><b>${peso(rec.reduce((a, m) => a + m.amount, 0))}</b><small class="muted">${docs(rec)} receiving report(s)</small></a>
-      <a class="stat" href="#/issue"><span>Issued</span><b>${peso(-iss.reduce((a, m) => a + m.amount, 0))}</b><small class="muted">${docs(iss)} slip(s)</small></a>
+      <a class="stat" href="#/slips"><span>Issued</span><b>${peso(-iss.reduce((a, m) => a + m.amount, 0))}</b><small class="muted">${docs(iss)} slip(s)</small></a>
       <a class="stat ${buy.length ? "stat-warn" : ""}" href="javascript:void 0" id="kBuy"><span>Need to purchase</span><b>${buy.length}</b><small class="muted">${out} out of stock</small></a>
-      <a class="stat ${forAppr.count ? "stat-warn" : ""}" href="#/issue"><span>Slips waiting for approval</span><b>${forAppr.count || 0}</b><small class="muted">${forAppr.count ? (isAdmin() ? "Review now" : "Awaiting approval") : "All clear"}</small></a>
+      <a class="stat ${forAppr.count ? "stat-warn" : ""}" href="#/slips"><span>Slips waiting for approval</span><b>${forAppr.count || 0}</b><small class="muted">${forAppr.count ? (isAdmin() ? "Review now" : "Awaiting approval") : "All clear"}</small></a>
       <a class="stat ${pendAdj.count ? "stat-warn" : ""}" href="#/adjustments/approval"><span>Pending adjustments</span><b>${pendAdj.count || 0}</b><small class="muted">${pendAdj.count ? (isAdmin() ? "Review now" : "Awaiting admin") : "All clear"}</small></a>`;
     $("#kBuy", el).onclick = () => needDialog(it);
     $("#todo", el).innerHTML = (canEdit() && myReq.count) || (isAdmin() && pendAll.count) ? `<p class="note">${canEdit() && myReq.count ? `${myReq.count} item request(s) from ${esc(w.code)} are waiting for approval. ` : ""}${isAdmin() && pendAll.count ? `<a href="#/requests">${pendAll.count} item request(s) are waiting for you.</a>` : ""}</p>` : "";
@@ -100,7 +100,7 @@ export async function render(el) {
     $("#latest", el).innerHTML = lat.length ? `<div class="latest">${lat.map((m) => `<div><small class="muted">${fmtDate(m.doc_date)}</small>
         <div><b>${esc(moveType(m))} ${qty(Math.abs(m.qty))} ${esc(m.uom)}</b> ${esc(m.desc)}</div>
         <small class="muted">${esc(m.doc_no)}${m.party ? (m.qty < 0 ? " to " : " from ") + esc(m.party) : ""}</small></div>`).join("")}</div>`
-      : `<p class="muted">No movements this month. Start with <a href="#/receiving">Receiving</a> or <a href="#/issue">Issuing</a>.</p>`;
+      : `<p class="muted">No movements this month. Start with <a href="#/receiving">Receiving</a> or <a href="#/issue">Issue items</a>.</p>`;
   };
   draw();
 }

@@ -2,7 +2,9 @@
 import { sb, state, esc, $, $$, qty, money, errText, today, fmtDate, statusPill, projectName, projectOptions, exportXlsx, searchTerm, fetchAll, activeItems } from "./lib.js";
 import { moveType } from "./lines.js";
 
-export const rsTabs = (cur) => `<nav class="tabs">
+// The sidebar now carries Encode requisition / RS monitoring / Item tracing (CW layout), so no tab strip.
+export const rsTabs = () => "";
+const rsTabsOld = (cur) => `<nav class="tabs">
   <a href="#/rs" class="${cur === "list" ? "on" : ""}">RS list</a>
   <a href="#/rs/monitor" class="${cur === "monitor" ? "on" : ""}">Monitoring</a>
   <a href="#/rs/find" class="${cur === "find" ? "on" : ""}">Find RS</a>

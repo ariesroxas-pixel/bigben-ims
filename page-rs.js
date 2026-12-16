@@ -15,7 +15,8 @@ export async function render(el, [id, sub] = []) {
   if (id === "find") return findRs(el, sub);
   if (id === "trace") return trace(el, sub);
   if (id && sub === "edit") return form(el, id);
-  if (id) return detail(el, id);
+  if (id && id !== "list") return detail(el, id);
+  if (!id) return monitor(el);   // Requisitions opens on RS monitoring, as in the CW app; the plain RS list stays at #/rs/list
   const w = state.warehouse;
   el.innerHTML = `
     <div class="page-head"><div><h1>Requisition Slips (RS)</h1>
@@ -89,7 +90,7 @@ async function detail(el, id) {
   const f = (label, v) => `<div><small>${label}</small><b>${v || "—"}</b></div>`;
 
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="#/rs">← All RS</a></p><h1>RS ${esc(r.rs_no)} ${statusPill(r.status)}</h1></div>
+    <div class="page-head"><div><p><a href="#/rsmon">← RS monitoring</a></p><h1>RS ${esc(r.rs_no)} ${statusPill(r.status)}</h1></div>
       <div class="actions" style="margin:0">
         ${r.archived_at ? `<span class="pill">Archived</span>` : ""}
         ${isAdmin() && !r.archived_at && r.status !== "cancelled" && !released ? `<button class="btn btn-danger" id="cancel">Cancel RS</button>` : ""}
@@ -166,7 +167,7 @@ async function form(el, id) {
     if (!r) { el.innerHTML = `<p class="note note-bad">RS not found.</p>`; return; }
   }
   el.innerHTML = `
-    <div class="page-head"><div><p><a href="${id ? "#/rs/" + id : "#/rs"}">← ${id ? "Back to RS" : "All RS"}</a></p>
+    <div class="page-head"><div><p><a href="${id ? "#/rs/" + id : "#/rsmon"}">← ${id ? "Back to RS" : "RS monitoring"}</a></p>
       <h1>${id ? "Edit RS " + esc(r.rs_no) : "Encode requisition slip"}</h1>
       <p>Encode every RS the warehouse receives. When issuing, typing the RS# loads its pending items.</p></div></div>
     <section class="panel">
@@ -190,7 +191,7 @@ async function form(el, id) {
           <div id="lines"></div>
         </div>
         <p class="note note-bad hidden span2" id="err"></p>
-        <div class="actions span2"><a class="btn" href="${id ? "#/rs/" + id : "#/rs"}">Cancel</a>
+        <div class="actions span2"><a class="btn" href="${id ? "#/rs/" + id : "#/rsmon"}">Cancel</a>
           ${id ? "" : `<button type="button" class="btn" id="clear">Clear form</button>`}
           <button class="btn btn-primary">Save requisition slip</button></div>
       </form>
