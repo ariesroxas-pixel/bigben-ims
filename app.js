@@ -260,8 +260,11 @@ async function route() {
   $("#side")?.classList.remove("open");
   await refreshNav();
   if (seq !== routeSeq) return;
-  const el = $("#page");
+  // Each page draws into its own box. If the user moves on before a slow page finishes,
+  // that page keeps drawing into a box that is no longer on screen.
+  const el = document.createElement("div");
   el.innerHTML = `<p class="muted">Loading…</p>`;
+  $("#page").replaceChildren(el);
   try {
     await pg.mod.render(el, rest);
   } catch (e) {

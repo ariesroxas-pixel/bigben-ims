@@ -4,7 +4,8 @@ import { sb, esc, $, $$, money, qty, searchTerm } from "./lib.js";
 
 let listSeq = 0;
 
-// opts: { cost: show unit cost column, remarks: show remarks column, lines: [{item, qty, unit_cost, remarks, ...extra}] }
+// opts: { cost: unit cost column, remarks: remarks column, prior: WS# / Served? / Qty served / Date issued columns
+//         (RS items issued before the RS was encoded), lines: [{item, qty, unit_cost, remarks, prior_*, extra}] }
 // Returns { el, get(), add(line) }. get() gives [{item_id, qty, unit_cost, remarks, ...extra}] or throws a message.
 export function linesEditor(opts = {}) {
   const listId = "itemsList" + ++listSeq;
@@ -12,8 +13,9 @@ export function linesEditor(opts = {}) {
   el.className = "lines";
   el.innerHTML = `<datalist id="${listId}"></datalist>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:150px">Item code</th><th>Description</th><th>U/M</th><th class="n" style="width:110px">Qty</th>
+      <thead><tr><th style="width:170px">Item <small class="muted">(code or description)</small></th><th>Description</th><th>U/M</th><th class="n" style="width:100px">Qty</th>
         ${opts.cost ? '<th class="n" style="width:130px">Unit cost</th><th class="n">Amount</th>' : ""}
+        ${opts.prior ? '<th style="width:110px">WS#</th><th>Served?</th><th class="n" style="width:100px">Qty served</th><th style="width:150px">Date issued</th>' : ""}
         ${opts.remarks ? "<th>Remarks</th>" : ""}<th></th></tr></thead>
       <tbody></tbody>
       ${opts.cost ? '<tfoot><tr><td colspan="5" class="n"><b>Total</b></td><td class="n"><b class="tot">0.00</b></td><td colspan="2"></td></tr></tfoot>' : ""}
@@ -71,7 +73,11 @@ export function linesEditor(opts = {}) {
       <td class="desc"></td><td class="uom"></td>
       <td><input class="q n" type="number" min="0" step="any" value="${line.qty ?? ""}"></td>
       ${opts.cost ? `<td><input class="c n" type="number" min="0" step="any" value="${line.unit_cost ?? ""}"></td><td class="n amt"></td>` : ""}
-      ${opts.remarks ? `<td><input class="r" value="${esc(line.remarks || "")}"></td>` : ""}
+      ${opts.prior ? `<td><input class="pw" value="${esc(line.prior_ws_no || "")}" placeholder="WS#"></td>
+        <td style="text-align:center"><input type="checkbox" class="ps" ${Number(line.prior_qty) > 0 ? "checked" : ""}></td>
+        <td><input class="pq n" type="number" min="0" step="any" value="${Number(line.prior_qty) > 0 ? line.prior_qty : ""}"></td>
+        <td><input class="pd" type="date" value="${esc(line.prior_date || "")}"></td>` : ""}
+      ${opts.remarks ? `<td><input class="r" value="${esc(line.remarks || "")}" placeholder="${opts.prior ? "e.g. bal 5, 25 pcs served" : ""}"></td>` : ""}
       <td class="row-actions"><button type="button" class="btn btn-sm del" title="Remove line" ${line.lockItem ? "disabled" : ""}>Remove</button></td>`;
     tb.appendChild(tr);
     if (line.item) setItem(tr, line.item);
@@ -84,6 +90,16 @@ export function linesEditor(opts = {}) {
       total();
     };
     tr.querySelectorAll("input.q, input.c").forEach((i) => i.addEventListener("input", upd));
+    if (opts.prior) {
+      // ticking "Served?" fills in the full quantity; typing a qty served ticks it
+      const ps = tr.querySelector(".ps"), pq = tr.querySelector(".pq"), pd = tr.querySelector(".pd");
+      ps.addEventListener("change", () => {
+        if (ps.checked && !pq.value) pq.value = tr.querySelector(".q").value;
+        if (ps.checked && !pd.value) pd.value = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+        if (!ps.checked) { pq.value = ""; }
+      });
+      pq.addEventListener("input", () => (ps.checked = Number(pq.value) > 0));
+    }
     upd();
     if (!line.item) code.focus();
     return tr;
@@ -106,6 +122,12 @@ export function linesEditor(opts = {}) {
       const row = { item_id: tr._item.id, qty: q, ...tr._extra };
       if (opts.cost) row.unit_cost = Number(tr.querySelector(".c").value || 0);
       if (opts.remarks) row.remarks = tr.querySelector(".r").value.trim();
+      if (opts.prior) {
+        const pq = tr.querySelector(".ps").checked ? Number(tr.querySelector(".pq").value || 0) : 0;
+        if (pq > q) throw new Error(`Line ${i + 1} (${tr._item.code}): qty served can't be more than the qty requested.`);
+        if (pq > 0 && !tr.querySelector(".pd").value) throw new Error(`Line ${i + 1} (${tr._item.code}): enter the date issued.`);
+        Object.assign(row, { prior_qty: pq, prior_ws_no: pq > 0 ? tr.querySelector(".pw").value.trim() : "", prior_date: pq > 0 ? tr.querySelector(".pd").value : null });
+      }
       out.push(row);
     });
     if (!out.length) throw new Error("Add at least one item.");

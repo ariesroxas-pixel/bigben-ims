@@ -423,6 +423,7 @@ All files sit in **one folder** (no subfolders), so they can be uploaded to GitH
 | D40 | **Each main warehouse has its own series** (and every warehouse numbers its own WS, MDR, TS, RR, LP, ADJ, RET) | ✅ Setup → Numbering |
 | D41 | **OPN = raw materials consumption, WHSE = consumables.** Mabalacat and URC Pampanga are **still open** | ✅ Re-added |
 | D42 | **Opening balances as of 31 Dec 2026, then monthly cut-off.** No transaction can be dated on or before a warehouse's opening balance date | ✅ Opening balance import; month lock in Phase 4 |
+| D43 | **RS and receiving forms follow the old CW app.** RS: RS#, date, WS / work order #, delivery location, date needed, priority, requested / picked up / encoded by, and per line the WS#, qty and date for items already issued before encoding. Receiving: RR#, date, RS#, PO#, DR/SI/CI/invoice # (required), supplier, requestor, approver, received / inspected by, plate #; per line qty delivered, status (Accepted / Partially Accepted / Rejected), qty accepted, unit price. Only the accepted qty goes into stock; the unit price becomes the item's latest cost | ✅ Phase 2a.1 |
 
 ## 15. Existing Central Warehouse system (reviewed 14 Dec 2026)
 

@@ -158,3 +158,10 @@ dialog h2 { font-size: 20px; margin-bottom: 14px; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: rgba(212,167,44,.08); }
 a.btn { text-decoration: none; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 14px; }
+.grid4 .span2 { grid-column: span 2; }
+@media (max-width: 900px) { .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .grid4 { grid-template-columns: 1fr; } .grid4 .span2 { grid-column: auto; } }
+.rrno { font: 700 26px/1.1 ui-monospace, "Courier New", monospace; color: var(--bad); letter-spacing: .08em; }
+#rows input, #rows select { min-height: 36px; padding: 6px 8px; }
+#rows input[readonly] { background: var(--panel-2); }

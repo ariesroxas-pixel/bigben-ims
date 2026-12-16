@@ -81,7 +81,7 @@ async function detail(el, id) {
     <div class="page-head"><div><p><a href="#/po">← All POs</a></p><h1>PO ${esc(p.po_no)} ${statusPill(p.status)}</h1></div>
       <div class="actions" style="margin:0">
         ${mine && p.status === "pending" ? `<button class="btn" id="cancel">Cancel PO</button>` : ""}
-        ${mine && open ? `<button class="btn" id="edit">Edit</button><button class="btn btn-primary" id="recv">Receive delivery</button>` : ""}
+        ${mine && open ? `<button class="btn" id="edit">Edit</button><a class="btn btn-primary" href="#/receiving/new/${p.id}">Receive delivery</a>` : ""}
       </div></div>
     <section class="panel">
       <div class="detail">
@@ -107,7 +107,6 @@ async function detail(el, id) {
     </section>`;
   $$("[data-rr]", el).forEach((tr) => (tr.onclick = () => (location.hash = "#/receiving/" + tr.dataset.rr)));
   $("#edit")?.addEventListener("click", () => editPo(p, lines, rsNo));
-  $("#recv")?.addEventListener("click", () => receive(p, lines));
   $("#cancel")?.addEventListener("click", async () => {
     if (!(await confirmBox("Cancel this PO?", `PO ${p.po_no} will be marked cancelled. This can't be undone.`, "Cancel PO"))) return;
     const { error: e2 } = await sb.rpc("cancel_po", { p_id: p.id });
@@ -197,41 +196,5 @@ function editPo(p, lines = [], rsNo = "") {
     }
     d.close(); toast("PO saved.");
     if (location.hash === "#/po/" + data) render($("#page"), [data]); else location.hash = "#/po/" + data;
-  });
-}
-
-function receive(p, lines) {
-  const open = lines.filter((l) => l.qty_received < l.qty);
-  const d = dialog(`<h2>Receive delivery: PO ${esc(p.po_no)}</h2>
-    <p class="muted" style="margin-top:-6px">Inspect the delivery, then enter what actually arrived. You can't receive more than the PO balance.</p>
-    <form id="f" class="grid">
-      <label>Date received<input name="doc_date" type="date" required value="${today()}"></label>
-      <label>Received by<input name="received_by" value="${esc(state.profile.full_name)}"></label>
-      <label>DR number<input name="dr_no"></label>
-      <label>SI number<input name="si_no"></label>
-      <label class="span2">Delivered by (driver / supplier)<input name="delivered_by"></label>
-      <div class="span2 table-wrap"><table>
-        <thead><tr><th>Code</th><th>Description</th><th class="n">Balance</th><th class="n" style="width:130px">Received now</th></tr></thead>
-        <tbody>${open.map((l) => `<tr><td class="code">${esc(l.items.code)}</td><td>${esc(l.items.description)} (${esc(l.items.uom)})</td>
-          <td class="n">${qty(l.qty - l.qty_received)}</td>
-          <td><input class="n" type="number" min="0" step="any" max="${l.qty - l.qty_received}" data-line="${l.id}" value="${l.qty - l.qty_received}"></td></tr>`).join("")}</tbody></table></div>
-      <label class="span2">Remarks<input name="remarks" placeholder="e.g. 2 pcs damaged, returned to supplier"></label>
-      <p class="note note-bad hidden span2" id="err"></p>
-      <div class="actions span2"><button type="button" class="btn" data-close>Close</button><button class="btn btn-primary">Post receiving</button></div>
-    </form>`, { wide: true });
-  const f = $("#f", d);
-  f.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const err = $("#err", d);
-    if (!f.dr_no.value.trim() && !f.si_no.value.trim()) { err.textContent = "Every delivery needs a DR or SI number."; return err.classList.remove("hidden"); }
-    const ls = $$("[data-line]", f).map((i) => ({ po_line_id: i.dataset.line, qty: Number(i.value || 0) })).filter((x) => x.qty > 0);
-    if (!ls.length) { err.textContent = "Enter the quantity received for at least one item."; return err.classList.remove("hidden"); }
-    const btn = f.querySelector(".btn-primary"); btn.disabled = true;
-    const { data, error } = await sb.rpc("receive_po", { p: { po_id: p.id, doc_date: f.doc_date.value, dr_no: f.dr_no.value, si_no: f.si_no.value,
-      received_by: f.received_by.value, delivered_by: f.delivered_by.value, remarks: f.remarks.value, lines: ls } });
-    btn.disabled = false;
-    if (error) { err.textContent = errText(error); return err.classList.remove("hidden"); }
-    d.close(); toast("Delivery received and added to stock. The Supervisor and IM Head were notified.");
-    location.hash = "#/receiving/" + data;
   });
 }

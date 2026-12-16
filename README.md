@@ -60,6 +60,7 @@ Only needed for a brand-new database. The dev project is already set up.
    3. `003_warehouse_codes.sql` (official warehouse codes, two main warehouses)
    4. `004_grants.sql` (table access for signed-in users; needed on newer Supabase projects)
    5. `005_stock.sql` (numbering, projects, FIFO stock, opening balances, RS, PO, receiving, notifications)
+   6. `006_rs_rr_fields.sql` (RS form fields: WS/work order, delivery location, date needed, priority, picked up by, encoded by, items issued before encoding; receiving fields: requestor, approver, inspected by, plate #, accepted / partially accepted / rejected per line)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');
