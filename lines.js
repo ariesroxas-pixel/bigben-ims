@@ -13,12 +13,13 @@ export function linesEditor(opts = {}) {
   el.className = "lines";
   el.innerHTML = `<datalist id="${listId}"></datalist>
     <div class="table-wrap"><table>
-      <thead><tr><th style="width:170px">Item <small class="muted">(code or description)</small></th><th>Description</th><th>U/M</th><th class="n" style="width:100px">Qty</th>
-        ${opts.cost ? '<th class="n" style="width:130px">Unit cost</th><th class="n">Amount</th>' : ""}
+      <thead><tr><th style="width:170px">Item <small class="muted">(code or description)</small></th><th>Description</th><th>U/M</th><th class="n" style="width:100px">${opts.qtyLabel || "Qty"}</th>
+        ${opts.cost ? '<th class="n" style="width:130px">Unit cost</th><th class="n">' + (opts.amountLabel || "Amount") + '</th>' : ""}
+        ${opts.delivered ? '<th class="n">Delivered</th>' : ""}
         ${opts.prior ? '<th style="width:110px">WS#</th><th>Served?</th><th class="n" style="width:100px">Qty served</th><th style="width:150px">Date issued</th>' : ""}
         ${opts.remarks ? "<th>Remarks</th>" : ""}<th></th></tr></thead>
       <tbody></tbody>
-      ${opts.cost ? '<tfoot><tr><td colspan="5" class="n"><b>Total</b></td><td class="n"><b class="tot">0.00</b></td><td colspan="2"></td></tr></tfoot>' : ""}
+      ${opts.cost ? `<tfoot><tr><td colspan="5" class="n"><b>${opts.totalLabel || "Total"}</b></td><td class="n"><b class="tot">0.00</b></td><td colspan="${1 + (opts.delivered ? 1 : 0) + (opts.prior ? 4 : 0) + (opts.remarks ? 1 : 0)}"></td></tr></tfoot>` : ""}
     </table></div>
     <button type="button" class="btn btn-sm addline">Add item</button>`;
   const tb = $("tbody", el);
@@ -73,6 +74,7 @@ export function linesEditor(opts = {}) {
       <td class="desc"></td><td class="uom"></td>
       <td><input class="q n" type="number" min="0" step="any" value="${line.qty ?? ""}"></td>
       ${opts.cost ? `<td><input class="c n" type="number" min="0" step="any" value="${line.unit_cost ?? ""}"></td><td class="n amt"></td>` : ""}
+      ${opts.delivered ? `<td class="n muted">${Number(line.delivered) ? qty(line.delivered) : "0"}</td>` : ""}
       ${opts.prior ? `<td><input class="pw" value="${esc(line.prior_ws_no || "")}" placeholder="WS#"></td>
         <td style="text-align:center"><input type="checkbox" class="ps" ${Number(line.prior_qty) > 0 ? "checked" : ""}></td>
         <td><input class="pq n" type="number" min="0" step="any" value="${Number(line.prior_qty) > 0 ? line.prior_qty : ""}"></td>

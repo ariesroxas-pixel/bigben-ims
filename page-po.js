@@ -1,19 +1,22 @@
 // Purchase Orders (Stock PO and Special PO) and receiving deliveries against them.
-import { sb, state, esc, $, $$, qty, money, toast, errText, dialog, confirmBox, canEdit, today, fmtDate, statusPill,
+import { sb, state, esc, $, $$, qty, money, toast, errText, confirmBox, canEdit, today, fmtDate, statusPill,
   projectName, projectOptions, exportXlsx, searchTerm } from "./lib.js";
 import { linesEditor } from "./lines.js";
 
 let view = { q: "", status: "open", kind: "" };
 const KIND = { stock: "Stock PO", special: "Special PO" };
+const BU = ["BUILDERS", "CONSTRUCTION"];
+const CATS = ["Construction", "Maintenance", "Office Supplies"];
 
-export async function render(el, [id, rsId] = []) {
-  if (id === "new") return newFromRs(el, rsId);
+export async function render(el, [id, sub] = []) {
+  if (id === "new") return newFromRs(el, sub);
+  if (id && sub === "edit") return form(el, id);
   if (id) return detail(el, id);
   const w = state.warehouse;
   el.innerHTML = `
     <div class="page-head"><div><h1>Purchase Orders (PO)</h1>
       <p>POs received at <b>${esc(w.code)}</b>. <b>Stock PO</b> goes into stock. <b>Special PO</b> is for a project and is delivered with an MDR or TS.</p></div>
-      <div class="actions" style="margin:0">${canEdit() ? `<button class="btn btn-primary" id="add">New PO</button>` : ""}</div></div>
+      <div class="actions" style="margin:0">${canEdit() ? `<a class="btn btn-primary" href="#/po/new">Encode PO</a>` : ""}</div></div>
     <section class="panel">
       <div class="toolbar">
         <label class="grow">Find<input id="q" type="search" placeholder="PO number or supplier" value="${esc(view.q)}"></label>
@@ -31,7 +34,6 @@ export async function render(el, [id, rsId] = []) {
   $("#q").addEventListener("input", (e) => { clearTimeout(t); t = setTimeout(() => { view.q = e.target.value; load(); }, 300); });
   $("#st").addEventListener("change", (e) => { view.status = e.target.value; load(); });
   $("#kind").addEventListener("change", (e) => { view.kind = e.target.value; load(); });
-  $("#add")?.addEventListener("click", () => editPo(null));
   $("#exp").onclick = async () => {
     const data = await query();
     exportXlsx(`po-${w.code}.xlsx`, "PO", data.map((p) => ({ "PO no.": p.po_no, Type: KIND[p.kind], Date: p.po_date, Supplier: p.supplier,
@@ -69,7 +71,7 @@ async function load() {
 async function detail(el, id) {
   const [{ data: p, error }, { data: lines }, { data: rrs }] = await Promise.all([
     sb.from("po_summary").select("*").eq("id", id).maybeSingle(),
-    sb.from("po_lines").select("id,qty,unit_cost,qty_received,rs_line_id,item_id,items(id,code,description,uom)").eq("po_id", id).order("sort"),
+    sb.from("po_lines").select("id,qty,unit_cost,qty_received,rs_line_id,item_id,remarks,items(id,code,description,uom)").eq("po_id", id).order("sort"),
     sb.from("documents").select("id,doc_no,doc_date,dr_no,si_no,received_by").eq("po_id", id).eq("doc_type", "RR").order("created_at"),
   ]);
   if (error || !p) { el.innerHTML = `<p class="note note-bad">${esc(error ? errText(error) : "PO not found.")}</p>`; return; }
@@ -81,7 +83,7 @@ async function detail(el, id) {
     <div class="page-head"><div><p><a href="#/po">← All POs</a></p><h1>PO ${esc(p.po_no)} ${statusPill(p.status)}</h1></div>
       <div class="actions" style="margin:0">
         ${mine && p.status === "pending" ? `<button class="btn" id="cancel">Cancel PO</button>` : ""}
-        ${mine && open ? `<button class="btn" id="edit">Edit</button><a class="btn btn-primary" href="#/receiving/new/${p.id}">Receive delivery</a>` : ""}
+        ${mine && open ? `<a class="btn" href="#/po/${p.id}/edit">Edit</a><a class="btn btn-primary" href="#/receiving/new/${p.id}">Receive delivery</a>` : ""}
       </div></div>
     <section class="panel">
       <div class="detail">
@@ -90,14 +92,17 @@ async function detail(el, id) {
         <div><small>Supplier</small><b>${esc(p.supplier || "—")}</b></div>
         <div><small>RS</small><b>${p.rs_id ? `<a href="#/rs/${p.rs_id}">${esc(rsNo)}</a>` : "—"}</b></div>
         <div><small>Project</small><b>${esc(projectName(p.project_id) || "—")}</b></div>
+        <div><small>Business unit</small><b>${esc(p.business_unit || "—")}</b></div>
+        <div><small>Category</small><b>${esc(p.category || "—")}</b></div>
+        <div><small>Terms</small><b>${esc(p.terms || "—")}</b></div>
         ${p.remarks ? `<div><small>Remarks</small><b>${esc(p.remarks)}</b></div>` : ""}
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Code</th><th>Description</th><th>U/M</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Balance</th><th class="n">Unit cost</th><th class="n">Amount</th></tr></thead>
+        <thead><tr><th>Code</th><th>Description</th><th>U/M</th><th class="n">Ordered</th><th class="n">Received</th><th class="n">Balance</th><th class="n">Unit cost</th><th class="n">Amount</th><th>Remarks</th></tr></thead>
         <tbody>${lines.map((l) => `<tr><td class="code">${esc(l.items.code)}</td><td>${esc(l.items.description)}</td><td>${esc(l.items.uom)}</td>
           <td class="n">${qty(l.qty)}</td><td class="n">${qty(l.qty_received)}</td><td class="n"><b>${qty(l.qty - l.qty_received)}</b></td>
-          <td class="n">${money(l.unit_cost)}</td><td class="n">${money(l.qty * l.unit_cost)}</td></tr>`).join("")}</tbody>
-        <tfoot><tr><td colspan="7" class="n"><b>Total</b></td><td class="n"><b>${money(p.amount)}</b></td></tr></tfoot></table></div>
+          <td class="n">${money(l.unit_cost)}</td><td class="n">${money(l.qty * l.unit_cost)}</td><td>${esc(l.remarks || "")}</td></tr>`).join("")}</tbody>
+        <tfoot><tr><td colspan="7" class="n"><b>Total</b></td><td class="n"><b>${money(p.amount)}</b></td><td></td></tr></tfoot></table></div>
     </section>
     <section class="panel"><h2 style="font-size:17px;margin:0 0 10px">Deliveries received</h2>
       ${rrs.length ? `<div class="table-wrap"><table><thead><tr><th>RR no.</th><th>Date</th><th>DR no.</th><th>SI no.</th><th>Received by</th></tr></thead>
@@ -106,7 +111,6 @@ async function detail(el, id) {
         : `<p class="empty">No deliveries yet.</p>`}
     </section>`;
   $$("[data-rr]", el).forEach((tr) => (tr.onclick = () => (location.hash = "#/receiving/" + tr.dataset.rr)));
-  $("#edit")?.addEventListener("click", () => editPo(p, lines, rsNo));
   $("#cancel")?.addEventListener("click", async () => {
     if (!(await confirmBox("Cancel this PO?", `PO ${p.po_no} will be marked cancelled. This can't be undone.`, "Cancel PO"))) return;
     const { error: e2 } = await sb.rpc("cancel_po", { p_id: p.id });
@@ -115,12 +119,11 @@ async function detail(el, id) {
   });
 }
 
-// "Make PO from this RS": open the editor with the RS balance filled in
+// "Make PO from this RS": open the form with the RS balance filled in
 async function newFromRs(el, rsId) {
-  await render(el);
-  if (!rsId) return editPo(null);
-  const { data: r } = await sb.from("requisitions").select("id,rs_no").eq("id", rsId).maybeSingle();
-  editPo(null, [], r?.rs_no || "");
+  let rsNo = "";
+  if (rsId) rsNo = (await sb.from("requisitions").select("rs_no").eq("id", rsId).maybeSingle()).data?.rs_no || "";
+  return form(el, null, rsNo);
 }
 
 async function rsLines(rsNo) {
@@ -134,67 +137,98 @@ async function rsLines(rsNo) {
   return { rs: r, lines: ls.map((l) => ({ ...l, left: Math.max(0, l.qty - l.qty_served - (onPo[l.id] || 0)) })) };
 }
 
-function editPo(p, lines = [], rsNo = "") {
-  const d = dialog(`<h2>${p ? "Edit PO " + esc(p.po_no) : "New Purchase Order"}</h2>
-    <form id="f" class="grid">
-      <label>PO number<input name="po_no" required value="${esc(p?.po_no)}"></label>
-      <label>PO date<input name="po_date" type="date" required value="${esc(p?.po_date || today())}"></label>
-      <label>Type<select name="kind"><option value="stock">Stock PO (goes into stock)</option><option value="special">Special PO (for a project)</option></select></label>
-      <label>Supplier<input name="supplier" value="${esc(p?.supplier)}"></label>
-      <label>RS number (fills in the items)<input name="rs_no" value="${esc(rsNo)}" placeholder="Optional"></label>
-      <label>Project<select name="project_id">${projectOptions(p?.project_id)}</select></label>
-      <p class="note hidden span2" id="rsnote"></p>
-      <div class="span2" id="lines"></div>
-      <label class="span2">Remarks<input name="remarks" value="${esc(p?.remarks)}"></label>
-      <p class="note note-bad hidden span2" id="err"></p>
-      <div class="actions span2"><button type="button" class="btn" data-close>Close</button><button class="btn btn-primary">${p ? "Save" : "Save PO"}</button></div>
-    </form>`, { wide: true });
-  const f = $("#f", d);
+// Full-page "Encode purchase order" form (same fields as the current CW app)
+async function form(el, id, rsNo = "") {
+  if (!canEdit()) { el.innerHTML = `<p class="note note-bad">You can't encode POs.</p>`; return; }
+  let p = null, lines = [];
+  if (id) {
+    const [a, b] = await Promise.all([
+      sb.from("purchase_orders").select("*,requisitions(rs_no)").eq("id", id).maybeSingle(),
+      sb.from("po_lines").select("id,qty,unit_cost,qty_received,rs_line_id,remarks,items(id,code,description,uom,unit_cost)").eq("po_id", id).order("sort"),
+    ]);
+    p = a.data; lines = b.data || [];
+    if (!p) { el.innerHTML = `<p class="note note-bad">PO not found.</p>`; return; }
+    rsNo = p.requisitions?.rs_no || "";
+  }
+  const opt = (list, v) => `<option value="">Select…</option>` + list.map((x) => `<option ${x === v ? "selected" : ""}>${esc(x)}</option>`).join("");
+  const back = id ? "#/po/" + id : "#/po";
+  el.innerHTML = `
+    <div class="page-head"><div><p><a href="${back}">← ${id ? "Back to PO" : "All POs"}</a></p>
+      <h1>${id ? "Edit PO " + esc(p.po_no) : "Encode purchase order"}</h1>
+      <p>Encode the PO once with the quantities ordered. Each delivery is then received against it (Receiving → Receive delivery), and the PO shows what is still to come.</p></div></div>
+    <section class="panel">
+      <form id="f" autocomplete="off">
+        <div class="grid4">
+          <label>PO# *<input name="po_no" required value="${esc(p?.po_no)}"></label>
+          <label>PO date *<input name="po_date" type="date" required value="${esc(p?.po_date || today())}"></label>
+          <label class="span2">Supplier *<input name="supplier" required value="${esc(p?.supplier)}"></label>
+          <label>Type<select name="kind"><option value="stock">Stock PO (goes into stock)</option><option value="special">Special PO (for a project)</option></select></label>
+          <label>RS#<input name="rs_no" value="${esc(rsNo)}" placeholder="Optional: fills in the items"></label>
+          <label class="span2">Project <span id="projReq"></span><select name="project_id">${projectOptions(p?.project_id)}</select></label>
+          <label>Business unit<select name="business_unit">${opt(BU, p?.business_unit)}</select></label>
+          <label>Category (intended for)<select name="category">${opt(CATS, p?.category)}</select></label>
+          <label>Terms<input name="terms" value="${esc(p?.terms)}" placeholder="e.g. 30 days"></label>
+          <label>Remarks<input name="remarks" value="${esc(p?.remarks)}"></label>
+        </div>
+        <p class="note hidden" id="rsnote"></p>
+        <div id="lines" style="margin-top:12px"></div>
+        <p class="note note-bad hidden" id="err"></p>
+        <div class="actions"><a class="btn" href="${back}">Cancel</a>
+          ${id ? "" : `<button type="button" class="btn" id="clear">Clear form</button>`}
+          <button class="btn btn-primary">Save purchase order</button></div>
+      </form>
+    </section>`;
+  const f = $("#f", el), note = $("#rsnote", el);
   f.kind.value = p?.kind || "stock";
-  let rsId = p?.rs_id || null;
-  let ed;
+  const kindHint = () => ($("#projReq", el).textContent = f.kind.value === "special" ? "*" : "");
+  f.kind.addEventListener("change", kindHint); kindHint();
+  $("#clear", el)?.addEventListener("click", () => form(el, null));
+  let rsId = p?.rs_id || null, ed;
   const mount = (ls) => {
-    $("#lines", d).innerHTML = "";
-    ed = linesEditor({ cost: true, lines: ls });
-    $("#lines", d).appendChild(ed.el);
+    $("#lines", el).innerHTML = "";
+    ed = linesEditor({ cost: true, remarks: true, delivered: true, qtyLabel: "Qty ordered *", amountLabel: "Total", totalLabel: "PO total", lines: ls });
+    $("#lines", el).appendChild(ed.el);
   };
-  mount(lines.map((l) => ({ item: l.items, qty: l.qty, unit_cost: l.unit_cost, lockItem: l.qty_received > 0, extra: { id: l.id, rs_line_id: l.rs_line_id } })));
+  mount(lines.map((l) => ({ item: l.items, qty: l.qty, unit_cost: l.unit_cost, remarks: l.remarks, delivered: l.qty_received,
+    lockItem: l.qty_received > 0, extra: { id: l.id, rs_line_id: l.rs_line_id } })));
 
-  const note = $("#rsnote", d);
   async function fillFromRs() {
-    note.className = "note hidden span2";
+    note.className = "note hidden";
     const v = f.rs_no.value.trim();
     if (!v) { rsId = null; return; }
     const res = await rsLines(v);
-    if (res.error) { rsId = null; note.textContent = res.error; note.className = "note note-bad span2"; return; }
+    if (!el.isConnected) return;
+    if (res.error) { rsId = null; note.textContent = res.error; note.className = "note note-bad"; return; }
     rsId = res.rs.id;
+    f.rs_no.value = res.rs.rs_no;
     if (res.rs.project_id) f.project_id.value = res.rs.project_id;
-    if (p) { note.textContent = `Linked to RS ${res.rs.rs_no}.`; note.className = "note note-ok span2"; return; }
+    if (p) { note.textContent = `Linked to RS ${res.rs.rs_no}.`; note.className = "note note-ok"; return; }
     const open = res.lines.filter((l) => l.left > 0);
     mount(open.map((l) => ({ item: l.items, qty: l.left, unit_cost: l.items.unit_cost || "", extra: { rs_line_id: l.id } })));
     note.textContent = open.length ? `Filled in ${open.length} item(s) from RS ${res.rs.rs_no} (balance not yet served or ordered). Adjust the quantities and costs as needed.`
       : `Everything on RS ${res.rs.rs_no} is already served or ordered.`;
-    note.className = "note note-ok span2";
+    note.className = "note note-ok";
   }
   f.rs_no.addEventListener("change", fillFromRs);
-  if (rsNo && !p) fillFromRs();
+  if (rsNo && !p) fillFromRs(); else if (!id) f.po_no.focus();
 
   f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const err = $("#err", d);
+    const err = $("#err", el);
+    err.classList.add("hidden");
+    const fail = (m) => { err.textContent = m; err.classList.remove("hidden"); };
     let ls;
-    try { ls = await ed.get(); } catch (x) { err.textContent = x.message; return err.classList.remove("hidden"); }
-    if (f.rs_no.value.trim() && !rsId) { err.textContent = "Fix the RS number first, or clear it."; return err.classList.remove("hidden"); }
+    try { ls = await ed.get(); } catch (x) { return fail(x.message); }
+    if (f.rs_no.value.trim() && !rsId) return fail("Fix the RS number first, or clear it.");
+    if (f.kind.value === "special" && !f.project_id.value) return fail("A Special PO needs the project it is for.");
     const btn = f.querySelector(".btn-primary"); btn.disabled = true;
     const { data, error } = await sb.rpc("save_po", { p: {
       id: p?.id || null, warehouse_id: state.warehouse.id, po_no: f.po_no.value, kind: f.kind.value, supplier: f.supplier.value,
-      po_date: f.po_date.value, rs_id: rsId, project_id: f.project_id.value, remarks: f.remarks.value, lines: ls } });
+      po_date: f.po_date.value, rs_id: rsId, project_id: f.project_id.value, business_unit: f.business_unit.value, category: f.category.value,
+      terms: f.terms.value, remarks: f.remarks.value, lines: ls } });
     btn.disabled = false;
-    if (error) {
-      err.textContent = /purchase_orders_warehouse_id_po_no_key/.test(error.message) ? "This PO number is already encoded." : errText(error);
-      return err.classList.remove("hidden");
-    }
-    d.close(); toast("PO saved.");
-    if (location.hash === "#/po/" + data) render($("#page"), [data]); else location.hash = "#/po/" + data;
+    if (error) return fail(/purchase_orders_warehouse_id_po_no_key/.test(error.message) ? "This PO number is already encoded." : errText(error));
+    toast("Purchase order saved.");
+    location.hash = "#/po/" + data;
   });
 }
