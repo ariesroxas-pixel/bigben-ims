@@ -1,11 +1,11 @@
 // Dashboard: a quick look at the warehouse you opened.
-import { sb, state, esc, WH_TYPES, isAdmin, canEdit } from "./lib.js";
+import { sb, state, esc, WH_TYPES, isAdmin, canEdit, activeItems } from "./lib.js";
 
 export async function render(el) {
   const w = state.warehouse;
   const head = (q) => q.select("item_id", { count: "exact", head: true });
   const [itemsAll, racked, minSet, myReq, pendAll, people] = await Promise.all([
-    sb.from("items").select("id", { count: "exact", head: true }).eq("status", "active"),
+    activeItems("id", { count: "exact", head: true }),
     head(sb.from("item_warehouse")).eq("warehouse_id", w.id).not("location", "is", null).neq("location", ""),
     head(sb.from("item_warehouse")).eq("warehouse_id", w.id).gt("min_stock", 0),
     sb.from("items").select("id", { count: "exact", head: true }).eq("status", "pending").eq("requested_warehouse", w.id),

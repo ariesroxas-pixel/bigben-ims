@@ -1,5 +1,5 @@
 // Opening balances (admins): load each warehouse's current stock from Excel, as of the cut-off date.
-import { sb, state, esc, $, qty, money, toast, errText, loadXlsx, fetchAll, confirmBox, fmtDate } from "./lib.js";
+import { sb, state, esc, $, qty, money, toast, errText, loadXlsx, fetchAll, confirmBox, fmtDate, activeItems, whCats, whCatNames } from "./lib.js";
 
 export async function render(el) {
   const w = state.warehouse;
@@ -29,7 +29,7 @@ export async function render(el) {
 
 async function template() {
   const XLSX = await loadXlsx();
-  const items = await fetchAll(() => sb.from("items").select("code,description,uom,unit_cost").eq("status", "active").order("code"));
+  const items = await fetchAll(() => activeItems("code,description,uom,unit_cost").order("code"));
   const ws = XLSX.utils.json_to_sheet(items.map((i) => ({ Code: i.code, Description: i.description, "U/M": i.uom, Qty: "", "Unit cost": i.unit_cost || "" })));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Opening balance");
@@ -46,7 +46,8 @@ async function preview(file) {
     const k = Object.keys(r).find((x) => names.includes(x.trim().toLowerCase()));
     return k ? r[k] : "";
   };
-  const items = await fetchAll(() => sb.from("items").select("id,code,description,uom").eq("status", "active"));
+  const items = await fetchAll(() => sb.from("items").select("id,code,description,uom,category_id").eq("status", "active"));
+  const cats = whCats();
   const byCode = new Map(items.map((i) => [i.code.toUpperCase(), i]));
   const good = [], bad = [];
   const seen = new Map();
@@ -58,6 +59,7 @@ async function preview(file) {
     if (q <= 0) return;
     const it = byCode.get(code);
     if (!it) return bad.push({ row: i + 2, code, why: "Code not in the item master" });
+    if (cats && !cats.includes(it.category_id)) return bad.push({ row: i + 2, code, why: `Not a ${whCatNames().join(" / ")} item, so not for ${state.warehouse.code}` });
     if (c < 0) return bad.push({ row: i + 2, code, why: "Negative cost" });
     if (seen.has(it.id)) return bad.push({ row: i + 2, code, why: `Listed twice (also row ${seen.get(it.id)})` });
     seen.set(it.id, i + 2);

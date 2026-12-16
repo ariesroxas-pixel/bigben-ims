@@ -1,5 +1,5 @@
 // Stock on hand in the current warehouse, with status against minimum stock, and item movement.
-import { sb, state, esc, $, $$, money, qty, errText, exportXlsx, fetchAll, searchTerm } from "./lib.js";
+import { sb, state, esc, $, $$, money, qty, errText, exportXlsx, fetchAll, searchTerm, activeItems } from "./lib.js";
 import { stockCard } from "./lines.js";
 
 const PAGE = 50;
@@ -36,7 +36,7 @@ export async function render(el) {
 
   try {
     const [items, soh, iw] = await Promise.all([
-      fetchAll(() => sb.from("items").select("id,code,description,uom").eq("status", "active").order("code")),
+      fetchAll(() => activeItems("id,code,description,uom").order("code")),
       fetchAll(() => sb.from("stock_on_hand").select("item_id,qty,value").eq("warehouse_id", w.id)),
       fetchAll(() => sb.from("item_warehouse").select("item_id,location,min_stock").eq("warehouse_id", w.id)),
     ]);

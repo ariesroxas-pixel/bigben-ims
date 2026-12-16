@@ -62,6 +62,7 @@ Only needed for a brand-new database. The dev project is already set up.
    5. `005_stock.sql` (numbering, projects, FIFO stock, opening balances, RS, PO, receiving, notifications)
    6. `006_rs_rr_fields.sql` (RS form fields: WS/work order, delivery location, date needed, priority, picked up by, encoded by, items issued before encoding; receiving fields: requestor, approver, inspected by, plate #, accepted / partially accepted / rejected per line)
    7. `007_po_fields.sql` (PO form fields: business unit, category, terms, line remarks; receiving a delivery whose PO is not encoded yet records the PO from the delivery)
+   8. `008_warehouse_categories.sql` (item categories per warehouse: BBC-CWCons = Construction + Office Supplies, BBC-CWMaint = Maintenance; enforced on RS, PO, stock and rack / min. Change it in Setup → Warehouses)
 2. Create the first admin. In SQL Editor, run (change the name and password):
    ```sql
    select public._create_user('imhead', 'Full Name', 'Inventory Management Head', 'admin', true, '{}', 'TemporaryPassword123');

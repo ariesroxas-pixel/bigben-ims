@@ -1,6 +1,6 @@
 // Purchase Orders (Stock PO and Special PO) and receiving deliveries against them.
 import { sb, state, esc, $, $$, qty, money, toast, errText, confirmBox, canEdit, today, fmtDate, statusPill,
-  projectName, projectOptions, exportXlsx, searchTerm } from "./lib.js";
+  projectName, projectOptions, exportXlsx, searchTerm, whCatNames } from "./lib.js";
 import { linesEditor } from "./lines.js";
 
 let view = { q: "", status: "open", kind: "" };
@@ -166,7 +166,7 @@ async function form(el, id, rsNo = "") {
           <label>RS#<input name="rs_no" value="${esc(rsNo)}" placeholder="Optional: fills in the items"></label>
           <label class="span2">Project <span id="projReq"></span><select name="project_id">${projectOptions(p?.project_id)}</select></label>
           <label>Business unit<select name="business_unit">${opt(BU, p?.business_unit)}</select></label>
-          <label>Category (intended for)<select name="category">${opt(CATS, p?.category)}</select></label>
+          <label>Category (intended for)<select name="category">${opt(whCatNames().length ? whCatNames() : CATS, p?.category)}</select></label>
           <label>Terms<input name="terms" value="${esc(p?.terms)}" placeholder="e.g. 30 days"></label>
           <label>Remarks<input name="remarks" value="${esc(p?.remarks)}"></label>
         </div>

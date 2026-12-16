@@ -1,14 +1,15 @@
 // Item master: one list for every warehouse, with rack / minimum stock per warehouse.
-import { sb, state, esc, $, $$, toast, errText, dialog, money, qty, isAdmin, canEdit, exportXlsx, loadXlsx, normUnit, searchTerm } from "./lib.js";
+import { sb, state, esc, $, $$, toast, errText, dialog, money, qty, isAdmin, canEdit, exportXlsx, loadXlsx, normUnit, searchTerm, activeItems, whCats, whCatNames } from "./lib.js";
 
 const PAGE = 50;
 let view = { q: "", cat: "", type: "", page: 0 };
 
 export async function render(el) {
   const w = state.warehouse;
+  if (view.cat && whCats() && !whCats().includes(Number(view.cat))) view.cat = "";
   el.innerHTML = `
     <div class="page-head"><div><h1>Item master</h1>
-      <p>One item list for all warehouses. Rack and minimum stock shown are for <b>${esc(w.code)}</b>.</p></div>
+      <p>One item list for all warehouses. ${whCats() ? `<b>${esc(w.code)}</b> handles <b>${esc(whCatNames().join(" and "))}</b> items only. ` : ""}Rack and minimum stock shown are for <b>${esc(w.code)}</b>.</p></div>
       <div class="actions" style="margin:0">
         ${isAdmin() ? `<button class="btn" id="imp">Import Excel / CSV</button><button class="btn btn-primary" id="add">Add item</button>` : ""}
         ${!isAdmin() && canEdit() ? `<button class="btn btn-primary" id="req">Request a new item</button>` : ""}
@@ -17,7 +18,7 @@ export async function render(el) {
       <div class="toolbar">
         <label class="grow">Find<input id="q" type="search" placeholder="Code or description" value="${esc(view.q)}"></label>
         <label>Category<select id="cat"><option value="">All categories</option>
-          ${state.categories.map((c) => `<option value="${c.id}" ${String(c.id) === view.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+          ${state.categories.filter((c) => !whCats() || whCats().includes(c.id)).map((c) => `<option value="${c.id}" ${String(c.id) === view.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
         <label>Type<select id="type"><option value="">Consumables and tools</option>
           <option value="consumable" ${view.type === "consumable" ? "selected" : ""}>Consumables</option>
           <option value="tool" ${view.type === "tool" ? "selected" : ""}>Tools</option></select></label>
@@ -42,7 +43,7 @@ export async function render(el) {
 }
 
 function query(sel, opts) {
-  let q = sb.from("items").select(sel, opts).eq("status", "active");
+  let q = activeItems(sel, opts);
   const s = searchTerm(view.q);
   if (s) q = q.or(`code.ilike.%${s}%,description.ilike.%${s}%`);
   if (view.cat) q = q.eq("category_id", view.cat);

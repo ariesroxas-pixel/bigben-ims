@@ -1,12 +1,18 @@
 // Item lines editor used on RS, PO and stock documents.
 // Type an item code (or part of a description) and pick from the suggestions.
-import { sb, esc, $, $$, money, qty, searchTerm } from "./lib.js";
+import { sb, esc, $, $$, money, qty, searchTerm, activeItems, whCatNames, state } from "./lib.js";
 
 let listSeq = 0;
 
 // opts: { cost: unit cost column, remarks: remarks column, prior: WS# / Served? / Qty served / Date issued columns
 //         (RS items issued before the RS was encoded), lines: [{item, qty, unit_cost, remarks, prior_*, extra}] }
 // Returns { el, get(), add(line) }. get() gives [{item_id, qty, unit_cost, remarks, ...extra}] or throws a message.
+// message when a code can't be used in the open warehouse
+export function notHere(code) {
+  const n = whCatNames();
+  return n.length ? `No active ${n.join(" / ")} item with code ${code} for ${state.warehouse.code}` : `No active item with code ${code}`;
+}
+
 export function linesEditor(opts = {}) {
   const listId = "itemsList" + ++listSeq;
   const el = document.createElement("div");
@@ -36,7 +42,7 @@ export function linesEditor(opts = {}) {
   async function suggest(text) {
     const s = searchTerm(text);
     if (s.length < 2) return;
-    const { data } = await sb.from("items").select("code,description,uom").eq("status", "active")
+    const { data } = await activeItems("code,description,uom")
       .or(`code.ilike.%${s}%,description.ilike.%${s}%`).order("code").limit(20);
     dl.innerHTML = (data || []).map((i) => `<option value="${esc(i.code)}">${esc(i.description)} (${esc(i.uom)})</option>`).join("");
   }
@@ -53,9 +59,9 @@ export function linesEditor(opts = {}) {
     tr.querySelector(".desc").textContent = "";
     tr.querySelector(".uom").textContent = "";
     if (!code) return;
-    const { data } = await sb.from("items").select("id,code,description,uom,unit_cost").eq("status", "active").ilike("code", code).limit(1);
+    const { data } = await activeItems("id,code,description,uom,unit_cost").ilike("code", code).limit(1);
     const it = data?.[0];
-    if (!it) { tr.querySelector(".desc").innerHTML = `<span class="bad-text">No active item with this code</span>`; return; }
+    if (!it) { tr.querySelector(".desc").innerHTML = `<span class="bad-text">${esc(notHere(code))}</span>`; return; }
     setItem(tr, it);
     if (opts.cost && !tr.querySelector(".c").value) { tr.querySelector(".c").value = it.unit_cost || ""; total(); }
   }
@@ -119,7 +125,7 @@ export function linesEditor(opts = {}) {
       const code = tr.querySelector(".code").value.trim();
       const q = Number(tr.querySelector(".q").value || 0);
       if (!code && !q) return; // empty row
-      if (!tr._item) throw new Error(`Line ${i + 1}: "${code || "(blank)"}" is not an active item code.`);
+      if (!tr._item) throw new Error(`Line ${i + 1}: ${code ? notHere(code) : "enter an item code"}.`);
       if (!(q > 0)) throw new Error(`Line ${i + 1} (${tr._item.code}): enter a quantity.`);
       const row = { item_id: tr._item.id, qty: q, ...tr._extra };
       if (opts.cost) row.unit_cost = Number(tr.querySelector(".c").value || 0);

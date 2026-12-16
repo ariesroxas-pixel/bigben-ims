@@ -129,6 +129,16 @@ export async function exportXlsx(filename, sheetName, rows) {
 }
 
 // Text typed into a search box, made safe for a PostgREST "or" filter.
+// Item categories the open warehouse handles (null = every category), e.g. BBC-CWCons: Construction + Office Supplies
+export const whCats = () => (state.warehouse?.item_categories?.length ? state.warehouse.item_categories : null);
+export const whCatNames = () => (whCats() || []).map((id) => state.categories.find((c) => c.id === id)?.name).filter(Boolean);
+// Active items this warehouse can use
+export function activeItems(sel, opts) {
+  let q = sb.from("items").select(sel, opts).eq("status", "active");
+  const c = whCats();
+  if (c) q = q.in("category_id", c);
+  return q;
+}
 export const searchTerm = (s) => String(s || "").replace(/[,()%*\\]/g, " ").trim();
 
 // ---------------------------------------------------------------- Phase 2 helpers
