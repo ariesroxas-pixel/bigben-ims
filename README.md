@@ -34,6 +34,8 @@ Supabase project (never to the live CW project). What was added on top of the CW
 | Warehouse access | New **WS approver** tick per account (a viewer account is enough for a PE / Plant GM) |
 
 Decisions (approve, reject, review) go through database functions; a plain save can't change them.
+
+Fix (17 Dec 2026): the CW app's browser copy of items and movements is now kept per warehouse, so after switching warehouses the dashboard, item list, reports and item pickers show that warehouse's own records (before, they could show the Central warehouse's copy).
 Later: tools inventory, month-end control, raw materials / expiry / fuel / equipment / barcode, Special PO changes.
 
 | File | What it is |

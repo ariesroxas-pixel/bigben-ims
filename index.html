@@ -16599,7 +16599,10 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
   function credential(email, password) { return { email: email, password: password, providerId: "password" }; }
 
   // ---------- apps ----------
+  // The CW app keeps a copy of items and movements in the browser (bbims-cache), keyed by options.projectId:
+  // give each warehouse its own key so switching warehouses never shows another warehouse's copy.
   var DEFAULT_APP = { name: "[DEFAULT]", options: {} };
+  Object.defineProperty(DEFAULT_APP.options, "projectId", { enumerable: true, get: function () { return "imbb-" + (WH || storedWh() || "_none"); } });
   function initializeApp(config, name) {
     if (name && typeof name === "object") name = name.name;
     if (!name) return DEFAULT_APP;
