@@ -28,7 +28,15 @@ Supabase project (never to the live CW project). What was added on top of the CW
 | Issue items | Other warehouses are in the receiving-warehouse list as `CODE · Name` |
 | Adjustments › **Damaged items** | Register of damaged stock; select entries to **Request disposal** |
 | Adjustments › **Disposal** | The IM Head approves; then each line is deducted with the CW **Adjust stock** form (reason Damaged), so cost and stock card stay the CW's |
+| **Tools** › Tools register | Every tool one by one by Tool ID (3 letters + 5 digits; old IDs kept). Add, or import from Excel (paste rows). Click a tool to borrow it out, account it to a person, return it (Good → Available, Damaged → Under Repair, Lost → Missing), send to repair, dispose (admin), and see its history. Tools are not in the item stock, MUR or FIFO |
+| Tools › Borrowed tools | Tools out now with overdue (borrowing is 1 day; overdue is also in the bell), and the daily **Borrower logsheet** (printable). Borrowing prints the **Tool Borrower's Slip** |
+| Tools › Accountability | Tools held by each person; prints the company **Accountability Record (F-HR-3.2)** with Tools ticked; **Clearance** to take tools back when someone resigns |
+| Tools › Tool transfers | Transfer slip to another warehouse; every transfer is approved by an auditor (or the IM Head) and the tools are In transit until the other warehouse receives them (a tool that did not arrive becomes Missing at the sender). Prints the **Tool Transfer Slip** |
 | Items › **Item requests** | Staff request a new item; only the IM Head approves and gives the code (a code is suggested) |
+| **Item codes** (all items) | Inventory items = the warehouse stocks (M codes, kept). Non-inventory items = Special PO items (N codes, 3 letters + 5 digits by category: NPL Plumbing, NEL Electrical, NPA Painting, NCO Construction, NPE PPE and Safety, NFL Fuel/Oils and Lubricant, NBS Bar/Pipe and Steel, NSP Spare Parts, NCH Chemicals, NPP Plant Parts, NTL Tools, NOT Others). While typing a PO line the box shows "Already has a code" if the description matches (2", 2 in, 2inch count as the same), similar items, or the next code of the chosen category; a new code can be used at once and the IM Head reviews it (bell). Items › Non-inventory items lists them (filters, Excel, review, add) |
+| No more Purchase Orders menu | Receiving › Receive delivery has an Item type: **Inventory** (into stocks) or **Non-inventory** (Special PO: type the PO no. to load it). Receiving › **Special PO monitoring** = encode Special PO and see what has not arrived. Receiving reports have Inventory / Non-inventory |
+| Issuance › Issue items: **WS / MDR / TS** | WS = inventory (type the RS / JO no.). MDR / TS = non-inventory (type the PO no., its waiting lines tick by themselves, then fill in the details). The To list now includes the warehouses. Issuance › **MDR / TS slips** = the list |
+| Site receives an MDR / TS | Receive from Central: the items go into the site's stocks; **Tools** (NTL) go into the site's Tools register, one per Tool ID that the sender typed in the line remarks (one ID per piece, checked on save) |
 | Bell (top bar) | Waiting / late / overdue slips, discrepancies, slips to approve or void, item requests, local purchases, disposals, adjustments |
 | Everywhere | Sign-out after 30 minutes without activity (warning at 28) |
 | Warehouse access | New **WS approver** tick per account (a viewer account is enough for a PE / Plant GM) |
@@ -48,7 +56,9 @@ Later: tools inventory, month-end control, raw materials / expiry / fuel / equip
 | `027_cw_transfers.sql` | Receive from Central: incoming / outgoing slips, received stamp, no void after receipt (already run) |
 | `028_cw_notes_b.sql` | WS approval, item requests, local purchase review, bell alerts (already run) |
 | `029_cw_notes_c.sql` | Disposal approval (already run) |
-| `cw-shim.js`, `cw-warehouse.js`, `cw-notes.js`, `cw-build.py` | Sources of the added parts and the script that puts them into the CW file |
+| `030_cw_tools.sql` | Tools inventory: transfer approval and receiving, protected tool status (already run; `028` re-run for the tools alerts) |
+| `031_item_codes.sql` | Item codes: code series per category, auto-code, review, MDR to warehouses (run once; then re-run `028`) |
+| `cw-shim.js`, `cw-warehouse.js`, `cw-notes.js`, `cw-tools.js`, `cw-flow.js`, `cw-build.py` | Sources of the added parts and the script that puts them into the CW file |
 
 Moved from the new system on 16 Dec 2026 (Central Warehouse – Construction): RS 42609, RR-CWCONS-00001, CW-36847,
 CW-36848 (voided, reason "test"), and the item master (Construction 908, Maintenance 462, Daiichi 1) with locations

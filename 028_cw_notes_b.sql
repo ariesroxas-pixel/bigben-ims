@@ -168,7 +168,7 @@ create or replace function public.fs_all_wh(p_col text, p_from date default null
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   if not public.fs_main_admin() then raise exception 'permission denied' using errcode = '42501'; end if;
-  if p_col not in ('itemRequests', 'receipts', 'issuances', 'discrepancies', 'returns', 'damaged', 'disposals') then
+  if p_col not in ('itemRequests', 'receipts', 'issuances', 'discrepancies', 'returns', 'damaged', 'disposals', 'toolTransfers') then
     raise exception 'not allowed: %', p_col using errcode = '22023';
   end if;
   return coalesce((
@@ -237,6 +237,10 @@ begin
   if main then
     select count(*) into n from public.fs_docs d where d.col like 'wh/%/itemRequests' and d.data->>'status' = 'Pending';
     if n > 0 then out := out || jsonb_build_object('k', 'itemreq', 'n', n, 'level', 'warn', 'route', 'items/requests', 'text', n || ' item request(s) waiting for an item code (all warehouses)'); end if;
+    if to_regclass('public.item_codes') is not null then
+      execute 'select count(*) from public.item_codes where not reviewed' into n;
+      if n > 0 then out := out || jsonb_build_object('k', 'icNew', 'n', n, 'level', 'info', 'route', 'items/codes', 'text', n || ' new item code(s) to review'); end if;
+    end if;
     select count(*) into n from public.fs_docs d where d.col like 'wh/%/receipts' and coalesce((d.data->>'localPurchase')::boolean, false)
       and not d.data ? 'lpReview' and not coalesce((d.data->>'voided')::boolean, false);
     if n > 0 and t <> 'central' then out := out || jsonb_build_object('k', 'lp', 'n', n, 'level', 'info', 'route', 'receiving/local', 'text', n || ' local purchase(s) to review (all warehouses)'); end if;
@@ -247,6 +251,20 @@ begin
       and d.data->'requestedBy'->>'uid' = auth.uid()::text and not coalesce((d.data->>'seen')::boolean, false);
     if n > 0 then out := out || jsonb_build_object('k', 'itemreqdone', 'n', n, 'level', 'info', 'route', 'items/requests', 'text', n || ' of your item requests were answered'); end if;
   end if;
+  -- tools: borrowed past the due date, under repair, transfers to approve / receive
+  select count(*) into n from public.fs_docs d where d.col = 'wh/' || p_code || '/tools' and d.data->>'status' = 'Borrowed'
+    and coalesce(d.data->'holder'->>'due', '9999') < today::text;
+  if n > 0 then out := out || jsonb_build_object('k', 'toolsLate', 'n', n, 'level', 'bad', 'route', 'tools/borrowed', 'text', n || ' borrowed tool(s) not returned on time'); end if;
+  select count(*) into n from public.fs_docs d where d.col = 'wh/' || p_code || '/tools' and d.data->>'status' = 'Under Repair';
+  if n > 0 then out := out || jsonb_build_object('k', 'toolsRepair', 'n', n, 'level', 'info', 'route', 'tools/register', 'text', n || ' tool(s) under repair'); end if;
+  if main or role = 'auditor' then
+    select count(*) into n from public.fs_docs d where d.col like 'wh/%/toolTransfers' and d.data->>'status' = 'For approval'
+      and (main or d.col = 'wh/' || p_code || '/toolTransfers');
+    if n > 0 then out := out || jsonb_build_object('k', 'toolsTs', 'n', n, 'level', 'warn', 'route', 'tools/transfers', 'text', n || ' tool transfer(s) waiting for approval' || case when main then ' (all warehouses)' else '' end); end if;
+  end if;
+  select count(*) into n from jsonb_array_elements(public.fs_tool_incoming(p_code)) x where x->'data'->>'status' = 'In transit';
+  if n > 0 then out := out || jsonb_build_object('k', 'toolsIn', 'n', n, 'level', 'warn', 'route', 'tools/transfers', 'text', n || ' tool transfer(s) coming to this warehouse: receive them'); end if;
+
   -- approved disposals whose stock is not deducted yet
   if role in ('admin', 'auditor') then
     select count(*) into n from public.fs_docs d where d.col = 'wh/' || p_code || '/disposals' and d.data->>'status' = 'Approved';

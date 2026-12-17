@@ -91,6 +91,7 @@
     items: [
       { k: "list", l: "Item list", native: true },
       { k: "requests", l: "Item requests", draw: drawRequests },
+      { k: "codes", l: "Non-inventory items", draw: function (p) { if (window.__bbDrawCodes) window.__bbDrawCodes(p); } },
     ],
   };
   function mySubs(page) {
@@ -204,8 +205,11 @@
     return (x.data.lines || []).map(function (l, i) {
       var meta = (x.items || {})[l.code] || {};
       var cost = l.unitCost != null ? num(l.unitCost) : num(l.cost);
-      return { i: i, code: l.code || "", description: l.description || meta.description || "", uom: l.uom || meta.uom || "",
-               category: meta.category || "", qty: num(l.qty), cost: cost, total: l.total != null ? num(l.total) : r6(num(l.qty) * cost) };
+      // Special PO lines (MDR / TS) carry their code in front of the description: "NPL10023 · Gate valve 2in"
+      var sc = !l.code && window.__bbSplitCode ? window.__bbSplitCode(l.description) : { code: "", description: l.description };
+      return { i: i, code: l.code || sc.code || "", description: (sc.code ? sc.description : l.description) || meta.description || "", uom: l.uom || meta.uom || "",
+               category: meta.category || ((x.cats || {})[l.deliveryId]) || "", qty: num(l.qty), cost: cost, total: l.total != null ? num(l.total) : r6(num(l.qty) * cost),
+               remarks: l.remarks || "", tool: /^NTL\d{5}$/.test(l.code || sc.code || "") };
     });
   }
   function statusOf(x) {
@@ -316,6 +320,34 @@
     return snap.docs.map(function (d) { return Object.assign({ __id: d.id }, d.data()); }).filter(function (r) { return !r.voided; });
   }
 
+  async function receiveTools(x, no, tl) {
+    var made = 0, d = new Date().toISOString().slice(0, 10), nm = (user && user.name) || "";
+    for (var i = 0; i < tl.length; i++) {
+      var l = tl[i];
+      var ids = String(l.remarks || "").toUpperCase().split(/[\s,;]+/).filter(function (v) { return /^[A-Z]{3}\d{5}$/.test(v); });
+      if (ids.length !== Math.round(l.qty)) {
+        var typed = prompt(l.description + ": " + l.qty + " piece(s) but " + ids.length + " Tool ID(s) on the slip. Type the Tool ID of each piece, separated by commas:", ids.join(", "));
+        if (typed == null) return null;
+        ids = typed.toUpperCase().split(/[\s,;]+/).filter(Boolean);
+        if (ids.length !== Math.round(l.qty) || ids.some(function (v) { return !/^[A-Z]{3}\d{5}$/.test(v); })) { toast("Each piece needs a Tool ID (3 letters + 5 digits). Nothing was received.", true); return null; }
+      }
+      for (var j = 0; j < ids.length; j++) {
+        var ref = FS.doc(DB, "tools", ids[j]), have = await FS.getDoc(ref);
+        if (have.exists() && have.data().receivedOn === no) continue;
+        if (have.exists() && ["Transferred", "Disposed"].indexOf(have.data().status) < 0) { toast(ids[j] + " is already in this warehouse’s Tools register. Nothing was received.", true); return null; }
+        var b = FS.writeBatch(DB);
+        b.set(ref, { toolId: ids[j], description: l.description, category: "", brand: "", model: "", serialNo: "", acqDate: d, acqCost: l.cost, itemCode: l.code,
+          status: "Available", condition: "Good", holder: null, remarks: "Received on " + no + " from " + x.src, transferredFrom: x.src, receivedOn: no,
+          createdAt: FS.serverTimestamp(), updatedAt: FS.serverTimestamp(), updatedBy: nm });
+        b.set(FS.doc(FS.collection(DB, "toolMoves")), { toolId: ids[j], description: l.description, type: "transfer_in", date: d, time: new Date().toTimeString().slice(0, 5),
+          person: x.src, slipNo: no, remarks: "Received from " + (x.srcName || x.src), by: nm, createdAt: FS.serverTimestamp(), ts: Date.now() });
+        await b.commit();
+        made++;
+      }
+    }
+    return made;
+  }
+
   async function startReceive(x, btn) {
     if (!x) return;
     if (btn) btn.disabled = true;
@@ -327,7 +359,23 @@
         toast(no + " was already received on " + done[0].rrNo + ".");
         return;
       }
-      var items = await ownItems(), ls = slipLines(x);
+      var ls = slipLines(x);
+      // tools (category Tools, NTL codes) go into this warehouse's Tools register under the Tool IDs the sender gave
+      var tl = ls.filter(function (l) { return l.tool; });
+      if (tl.length) {
+        var madeTools = await receiveTools(x, no, tl);
+        if (madeTools == null) return;
+        ls = ls.filter(function (l) { return !l.tool; });
+        if (!ls.length) {
+          var rec = await FS.client().rpc("fs_mark_received", { p_code: cur(), p_path: x.path, p_info: { rrNo: "Tools register", rrId: "", date: new Date().toISOString().slice(0, 10), by: (user && user.name) || "",
+            lines: tl.map(function (l) { return { i: l.i, code: l.code, description: l.description, uom: l.uom, sent: l.qty, received: l.qty, cost: l.cost, remark: "Tool IDs: " + l.remarks }; }) } });
+          if (rec.error && !/Already received/i.test(rec.error.message)) throw rec.error;
+          toast(no + ": " + madeTools + " tool(s) added to this warehouse’s Tools register (Tools › Tools register).");
+          return;
+        }
+        toast(madeTools + " tool(s) added to the Tools register. Receive the other items on the receiving report.");
+      }
+      var items = await ownItems();
       var byDesc = {};
       Object.keys(items).forEach(function (c) { byDesc[String(items[c].description || "").trim().toLowerCase()] = c; });
       var added = [];
@@ -454,12 +502,12 @@
       if (l.remarks) rem[k] = (rem[k] ? rem[k] + "; " : "") + l.remarks;
     });
     var used = {};
-    var lines = c.lines.map(function (l) {
+    var lines = c.lines.map(function (l, idx) {
       var k = String(l.code || "").toUpperCase();
       var left = r6(num(acc[k]) - num(used[k]));
       var got = Math.min(left, l.qty);
       // the last line of an item takes whatever is left (over-deliveries show as a difference there)
-      var isLast = !c.lines.slice(l.i + 1).some(function (o) { return String(o.code || "").toUpperCase() === k; });
+      var isLast = !c.lines.slice(idx + 1).some(function (o) { return String(o.code || "").toUpperCase() === k; });
       if (isLast) got = left;
       used[k] = r6(num(used[k]) + got);
       return { i: l.i, code: l.code, description: l.description, uom: l.uom, sent: l.qty, received: r6(got), cost: l.cost, remark: rem[k] || "" };
