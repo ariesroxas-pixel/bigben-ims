@@ -1,6 +1,62 @@
 # IM Big Ben Inventory Management System
 
 One inventory system for the Central Warehouse and every plant and project warehouse of Big Ben Group.
+
+**Status (16 Dec 2026): the app is now the Central Warehouse (CW) app itself, made multi-warehouse.**
+`index.html` is the CW single-file app (same screens, forms, prints and flow), connected to the IMBigbenSystem
+Supabase project (never to the live CW project). What was added on top of the CW code:
+
+- **Multi-warehouse storage.** Each warehouse's records are kept apart (`wh/<CODE>/...` in `fs_docs`); a person sees and
+  saves only the warehouses given to them. Enforced in the database (row-level security + `fs_commit`), not only on screen.
+- **Warehouse box in the sidebar.** Shows the warehouse you are in; switch if you have more than one.
+- **Warehouse access** (IM Head only, in the warehouse box): tick which warehouses each account can open; **Add warehouse**.
+- New accounts made under Users start with the warehouse the IM Head is working in. Open sign-up stays off;
+  accounts are made through `fs_signup()`.
+- Numbering per warehouse (from the new system's series: CW-, CWM-, PS-<site>-, RR-<code>-, …).
+
+**Added from the notes (17 Dec 2026)** — on top of the CW screens, which are unchanged:
+
+| Where | What |
+|---|---|
+| Receiving › **Receive from Central** (plants / sites) | Slips (WS, MDR, TS) another warehouse released to this one. **Receive** fills the CW receiving form with the slip's items and cost; after saving, the slip is marked received. Missing items are added to this warehouse's item list |
+| Receiving › **Receiving discrepancies** (plants / sites) | Lines where what arrived differs from the slip; an admin records how each was settled |
+| Receiving › **Receive returns (backload)** (central) | Same screen in the central warehouses, for returns from sites |
+| Receiving › **Local purchase** (plants / sites) | Items bought locally go in through a receiving report tagged LOCAL PURCHASE (PO no.); the IM Head reviews each |
+| Issuance › **WS approval** | In plants and project sites a new withdrawal slip waits for the IM Head, the warehouse's admin or a **WS approver** (Project Engineer, Plant GM) before release. Rejected slips are voided to put the stock back. A slip not yet approved can't be received. The IM Head can turn this on/off per warehouse there |
+| Issuance › **Sent to warehouses** | Slips sent to other warehouses: in transit, not received after 1 day, overdue after 3 days, received (with any difference) |
+| Issuance › **Return / backload** (plants / sites) | A withdrawal slip to a central warehouse (business unit BACKLOAD) |
+| Issue items | Other warehouses are in the receiving-warehouse list as `CODE · Name` |
+| Adjustments › **Damaged items** | Register of damaged stock; select entries to **Request disposal** |
+| Adjustments › **Disposal** | The IM Head approves; then each line is deducted with the CW **Adjust stock** form (reason Damaged), so cost and stock card stay the CW's |
+| Items › **Item requests** | Staff request a new item; only the IM Head approves and gives the code (a code is suggested) |
+| Bell (top bar) | Waiting / late / overdue slips, discrepancies, slips to approve or void, item requests, local purchases, disposals, adjustments |
+| Everywhere | Sign-out after 30 minutes without activity (warning at 28) |
+| Warehouse access | New **WS approver** tick per account (a viewer account is enough for a PE / Plant GM) |
+
+Decisions (approve, reject, review) go through database functions; a plain save can't change them.
+Later: tools inventory, month-end control, raw materials / expiry / fuel / equipment / barcode, Special PO changes.
+
+| File | What it is |
+|---|---|
+| `index.html` | The app (CW code + multi-warehouse storage + warehouse box) |
+| `old-ims.html` | The earlier new-system screens (Batches 1–6), kept for looking up old records; uses the other `.js` files |
+| `024_cw_storage.sql` | `fs_docs`, `fs_commit()`, access rules, accounts (already run) |
+| `025_cw_items_counters.sql` | One-time move of the item master and numbering into the CW records (already run) |
+| `026_cw_warehouse_sync.sql` | Keeps warehouses, their settings and numbering in step; `fs_add_warehouse()` (already run) |
+| `027_cw_transfers.sql` | Receive from Central: incoming / outgoing slips, received stamp, no void after receipt (already run) |
+| `028_cw_notes_b.sql` | WS approval, item requests, local purchase review, bell alerts (already run) |
+| `029_cw_notes_c.sql` | Disposal approval (already run) |
+| `cw-shim.js`, `cw-warehouse.js`, `cw-notes.js`, `cw-build.py` | Sources of the added parts and the script that puts them into the CW file |
+
+Moved from the new system on 16 Dec 2026 (Central Warehouse – Construction): RS 42609, RR-CWCONS-00001, CW-36847,
+CW-36848 (voided, reason "test"), and the item master (Construction 908, Maintenance 462, Daiichi 1) with locations
+and minimum stock, at zero stock.
+
+---
+
+## Earlier new-system notes (Batches 1–6, now `old-ims.html`)
+
+One inventory system for the Central Warehouse and every plant and project warehouse of Big Ben Group.
 Plain HTML, CSS and JavaScript files (no build step) with a Supabase database.
 
 **Status:** Phase 2a. Sign-in with warehouse codes, warehouses, users and roles, item master and item requests (Phase 1), plus
