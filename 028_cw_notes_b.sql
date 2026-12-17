@@ -239,7 +239,7 @@ begin
     if n > 0 then out := out || jsonb_build_object('k', 'itemreq', 'n', n, 'level', 'warn', 'route', 'items/requests', 'text', n || ' item request(s) waiting for an item code (all warehouses)'); end if;
     select count(*) into n from public.fs_docs d where d.col like 'wh/%/receipts' and coalesce((d.data->>'localPurchase')::boolean, false)
       and not d.data ? 'lpReview' and not coalesce((d.data->>'voided')::boolean, false);
-    if n > 0 then out := out || jsonb_build_object('k', 'lp', 'n', n, 'level', 'info', 'route', 'receiving/local', 'text', n || ' local purchase(s) to review (all warehouses)'); end if;
+    if n > 0 and t <> 'central' then out := out || jsonb_build_object('k', 'lp', 'n', n, 'level', 'info', 'route', 'receiving/local', 'text', n || ' local purchase(s) to review (all warehouses)'); end if;
     select count(*) into n from public.fs_docs d where d.col like 'wh/%/disposals' and d.data->>'status' = 'Pending';
     if n > 0 then out := out || jsonb_build_object('k', 'dsp', 'n', n, 'level', 'warn', 'route', 'adjustments/disposal', 'text', n || ' disposal request(s) waiting for approval (all warehouses)'); end if;
   else

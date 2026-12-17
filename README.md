@@ -21,7 +21,7 @@ Supabase project (never to the live CW project). What was added on top of the CW
 | Receiving › **Receive from Central** (plants / sites) | Slips (WS, MDR, TS) another warehouse released to this one. **Receive** fills the CW receiving form with the slip's items and cost; after saving, the slip is marked received. Missing items are added to this warehouse's item list |
 | Receiving › **Receiving discrepancies** (plants / sites) | Lines where what arrived differs from the slip; an admin records how each was settled |
 | Receiving › **Receive returns (backload)** (central) | Same screen in the central warehouses, for returns from sites |
-| Receiving › **Local purchase** (plants / sites) | Items bought locally go in through a receiving report tagged LOCAL PURCHASE (PO no.); the IM Head reviews each |
+| Receiving › **Local purchase** (plants / sites only, not in the central warehouses) | Items bought locally go in through a receiving report tagged LOCAL PURCHASE (PO no.); the IM Head reviews each, from any plant or site ("All warehouses") |
 | Issuance › **WS approval** | In plants and project sites a new withdrawal slip waits for the IM Head, the warehouse's admin or a **WS approver** (Project Engineer, Plant GM) before release. Rejected slips are voided to put the stock back. A slip not yet approved can't be received. The IM Head can turn this on/off per warehouse there |
 | Issuance › **Sent to warehouses** | Slips sent to other warehouses: in transit, not received after 1 day, overdue after 3 days, received (with any difference) |
 | Issuance › **Return / backload** (plants / sites) | A withdrawal slip to a central warehouse (business unit BACKLOAD) |

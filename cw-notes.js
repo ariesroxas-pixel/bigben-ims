@@ -77,7 +77,7 @@
     receiving: [
       { k: "central", l: function () { return isCentral() ? "Receive returns (backload)" : "Receive from Central"; }, draw: drawIncoming },
       { k: "discrepancies", l: "Receiving discrepancies", site: true, draw: drawDisc },
-      { k: "local", l: "Local purchase", need: function () { return !isCentral() || isMain(); }, draw: drawLocal },
+      { k: "local", l: "Local purchase", site: true, draw: drawLocal },
     ],
     issuance: [
       { k: "approval", l: "WS approval", need: function () { return flags.wsApproval === true || (flags.wsApproval == null && !isCentral()) || isMain(); }, draw: drawApproval },
